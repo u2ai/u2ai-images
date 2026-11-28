@@ -42,6 +42,7 @@ import { resolveInside } from '../access/paths.js';
 import { writeFileAtomic } from '../shared/house.js';
 import { toolSpecs } from './tool-specs.js';
 import { createCodeModeRunner } from './code-mode.js';
+import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
 
 export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
 
@@ -476,6 +477,31 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
          * @returns {Promise<string>}
          */
         async code_mode(args = {}) {
+            // The facilities of the host: the API of the pictures, raw, and the **access**
+            // of the run — the files and the commands of the project, with the rules of the
+            // access. A program that asks the model for a picture takes the bytes itself,
+            // and a program that works with the files of the project does not need a tool
+            // for each one of them.
+            const access = accessFacilities({
+                root: cwd,
+                config,
+                env: process.env,
+                timeoutMs: 120_000,
+                write: async (target, content) => {
+                    const inside = await abs(target, { forWrite: true });
+                    const { mkdir } = await import('node:fs/promises');
+                    await mkdir(path.dirname(inside), { recursive: true });
+                    await writeFileAtomic(inside, content);
+                    return { path: rel(inside), bytes: Buffer.byteLength(content, 'utf8') };
+                },
+                writeBytes: async (target, bytes) => {
+                    const inside = await abs(target, { forWrite: true });
+                    const { mkdir } = await import('node:fs/promises');
+                    await mkdir(path.dirname(inside), { recursive: true });
+                    await writeFileAtomic(inside, Buffer.from(bytes));
+                    return { path: rel(inside), bytes: bytes.byteLength };
+                },
+            });
             const runner = createCodeModeRunner({
                 execute: async (name, toolArgs) => {
                     const tool = tools[name];
@@ -489,6 +515,7 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 // The API of the pictures, raw: the program may ask the model for a picture
                 // without going through the tool, and take the bytes itself.
                 facilities: {
+                    ...access,
                     'images.generate': async (params = {}) => {
                         const answer = await client.images.generate({
                             model: params.model ?? config?.imageModel ?? null,
@@ -526,6 +553,28 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                     },
                 },
                 signal,
+                facilityDescriptions: {
+                    ...accessFacilityDescriptions(),
+                    'images.generate': {
+                        summary: 'Ask the model for a picture and answer with the pictures, raw.',
+                        arguments: {
+                            prompt: 'What the picture shows.',
+                            size: 'The size of the picture, for one "1024x1024".',
+                            format: 'The format of the picture: png, jpeg or webp.',
+                            background: 'The background of the picture: auto, opaque or transparent.',
+                            n: 'How many pictures to make.',
+                        },
+                    },
+                    'images.edit': {
+                        summary: 'Change a picture with a prompt and answer with the pictures, raw.',
+                        arguments: {
+                            input: 'The path of the picture to change.',
+                            prompt: 'What the picture must become.',
+                            size: 'The size of the picture.',
+                            format: 'The format of the picture: png, jpeg or webp.',
+                        },
+                    },
+                },
             });
             return await runner(args ?? {});
         },

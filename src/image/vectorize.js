@@ -22,8 +22,23 @@ import { detectMagick } from './magick.js';
 import { rasterColorCount } from './raster.js';
 import { vectorModelFor } from '../model/vector.js';
 
-/** The prompt of the tracing, when the caller names none. */
-export const DEFAULT_VECTOR_PROMPT = 'Trace this picture as a vector SVG document with the same shapes and colors.';
+/**
+ * The prompt of the tracing, when the caller names none.
+ *
+ * **Прозрачность и пропорции — часть задания.** Растр с прозрачным фоном (логотип, знак,
+ * капля) — это фигура на пустоте, и документ должен быть фигурой на пустоте: без фона и
+ * без прямоугольника. Без этого модель обводит пустоту: прозрачные места становятся
+ * чёрным холстом, и знак превращается в чёрный квадрат.
+ *
+ * Размер — как в оригинале: маленький растр, увеличенный моделью до большого холста,
+ * обводит пустоту вместо фигуры.
+ */
+export const DEFAULT_VECTOR_PROMPT = 'Trace this picture as a vector SVG document with the same shapes and colors. '
+    + 'The transparent background of the source stays transparent: no background rectangle, '
+    + 'no filled canvas, no shape where the source is empty — only the object itself, on '
+    + 'nothing. The width, the height and the viewBox of the document are the width, the '
+    + 'height and the viewBox of the source picture, in its own pixels: the drawing is not '
+    + 'enlarged and not padded.';
 
 /**
  * Is the picture worth tracing as a vector?

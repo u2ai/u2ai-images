@@ -143,6 +143,33 @@ test('a program of the images edits a picture with the tool', async () => {
     }
 });
 
+test('the access of the run is a facility of the images too', async () => {
+    const root = await tempDir();
+    try {
+        await writeFile(path.join(root, 'note.txt'), 'hello\n', 'utf8');
+        const tools = createImageTools({ client: imageClient(), config: defaults, cwd: root });
+        const answer = await tools.code_mode({
+            code: `
+                const catalog = await library.catalog();
+                const read = await library.call('access.readFile', [{ path: 'note.txt' }]);
+                const write = await library.call('access.writeFile', [{ path: 'out.txt', content: 'from the program' }]);
+                return {
+                    hasAccess: catalog.some((entry) => entry.facility && entry.name === 'access.readFile'),
+                    content: read.content,
+                    wrote: write.ok,
+                };
+            `,
+        });
+        assert.match(answer, /The program ran/);
+        assert.match(answer, /"hasAccess": true/);
+        assert.match(answer, /hello/);
+        // The file landed on the disk: the program wrote it through the access.
+        assert.equal(await readFile(path.join(root, 'out.txt'), 'utf8'), 'from the program');
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
 test('the image API is a facility of the host, and the program reaches it', async () => {
     const report = await runCodeModeWorker({
         spec: {
