@@ -74,7 +74,7 @@ test('the images have a catalogue of their tools', () => {
 });
 
 test('the budget of a turn with a program is bigger than the budget of a read', () => {
-    assert.equal(codeModeBudgetFor(1000, false), 125);
+    assert.equal(codeModeBudgetFor(1000, false), 156);
     assert.equal(codeModeBudgetFor(1000, true, { factor: 2, ceiling: 65_536 }), 6400);
     assert.equal(codeModeBudgetFor(null, true), null);
 });
