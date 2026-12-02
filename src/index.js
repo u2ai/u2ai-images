@@ -145,3 +145,33 @@ export {
     createSharedByteCache,
     allocateMemory,
 } from './access/ramdisk.js';
+
+// --- the media layer: the size, the WebCodecs and the foundation of the animations --------
+export {
+    MEDIA_EXTENSIONS,
+    MIME_BY_EXTENSION,
+    detectMediaMime,
+    readRasterSize,
+    readAnimationInfo,
+    svgSize,
+    pictureSize,
+    pictureSizes,
+    formatSize,
+    mediaTools,
+    mediaSize,
+    mediaRel,
+} from './media/index.js';
+export {
+    MEDIA_NAMES,
+    MEDIA_FUNCTIONS,
+    mediaDecode,
+    mediaInfo,
+    mediaFrames,
+    ANIMATION_FORMATS,
+    animationFrames,
+    animationInfo,
+    writeAnimation,
+    APNG_AVAILABLE,
+    readApng,
+    writeApng,
+} from './media/index.js';

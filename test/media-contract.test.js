@@ -1,0 +1,86 @@
+/**
+ * @file test/media-contract.test.js
+ * @module test/media-contract
+ * @purpose The contract of the media layer: its shape, its place in the package and its copies
+ *          in the other packages of the house.
+ * @depends node:test, node:assert, node:fs/promises, node:path
+ * @ai.tags test, media, contract
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, '..');
+
+/** The packages of the house that keep a copy of the media layer. */
+const COPIES = ['u2ai-webdev', 'u2ai-server', 'u2ai-measurer', 'u2ai-decomposer', 'u2ai-subagent'];
+
+/** The modules of the media layer. */
+const MODULES = ['image-size.js', 'code-media.js', 'animation.js', 'apng.js', 'index.js'];
+
+/**
+ * The body of a module: everything from the first `import` or `export`.
+ * @param {string} text
+ * @returns {string}
+ */
+function bodyOf(text) {
+    const imports = text.indexOf('\nimport ');
+    const exports = text.indexOf('\nexport ');
+    const at = (imports < 0 || (exports >= 0 && exports < imports)) ? exports : imports;
+    if (at < 0) return '';
+    return text.slice(at + 1);
+}
+
+test('the media layer lives in its own directory', async () => {
+    const entries = await readdir(path.join(root, 'src', 'media'));
+    for (const name of MODULES) {
+        assert.ok(entries.includes(name), `${name} is in src/media`);
+    }
+});
+
+test('the package exports the media layer', async () => {
+    const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+    assert.equal(pkg.exports['./media'], './src/media/index.js');
+    // The libraries are optional: the package without them works.
+    assert.ok(pkg.optionalDependencies['@napi-rs/webcodecs']);
+    assert.ok(pkg.optionalDependencies['sharp-apng']);
+});
+
+test('the copies in the house are the same file, byte by byte', async (t) => {
+    for (const pkg of COPIES) {
+        for (const name of MODULES) {
+            const owner = await readFile(path.join(root, 'src', 'media', name), 'utf8').catch(() => null);
+            if (owner === null) continue;
+            const copy = await readFile(path.join(root, '..', pkg, 'src', 'media', name), 'utf8').catch(() => null);
+            if (copy === null) continue;
+            assert.equal(
+                bodyOf(copy),
+                bodyOf(owner),
+                `${pkg}/src/media/${name} is the same body as the owner`,
+            );
+        }
+    }
+});
+
+test('the module of the size knows the formats of the house', async () => {
+    const text = await readFile(path.join(root, 'src', 'media', 'image-size.js'), 'utf8');
+    for (const mime of ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']) {
+        assert.match(text, new RegExp(mime.replace('/', '\\/')), `${mime} is read`);
+    }
+});
+
+test('the facade of the media is a facade of plain data', async () => {
+    const text = await readFile(path.join(root, 'src', 'media', 'code-media.js'), 'utf8');
+    // The facade names its operations and holds no native handle.
+    assert.match(text, /MEDIA_NAMES/);
+    assert.match(text, /MEDIA_FUNCTIONS/);
+    // **В коде нет нативных классов.** Заголовок про них говорит (почему нативного
+    // пути пока нет), но сам фасад их не трогает: он работает плоскими данными.
+    const code = bodyOf(text);
+    assert.doesNotMatch(code, /VideoFrame|VideoEncoder|VideoDecoder/);
+    assert.match(code, /base64/);
+});

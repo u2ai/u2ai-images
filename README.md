@@ -692,6 +692,81 @@ The padding is cut off by the share of the answer: a model that answers with a f
 own still put the content where the padding put it, so the share of the canvas is the way back
 to the content. The answer of a different frame does not break the zone.
 
+## The media layer
+
+The second wave of the package lives in `src/media/` — apart from the old code, so it can be
+rolled back whole. It knows three things: **the size of a picture**, **WebCodecs**, and **the
+foundation of the animations**.
+
+### The size of a picture, without looking at it
+
+The size is read from the **header of the file**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO. There
+is no process, no ImageMagick and no payment for the eyes of the model.
+
+The tool `image_size` asks for the size of several pictures at once:
+
+```js
+const answer = await tools.image_size({ paths: ['hero.png', 'logo.svg'] });
+// answer.text — "hero.png: 1200×630, the ratio 1.905, 48213 bytes"
+```
+
+A vector graphic has no fixed size, so the answer names its `viewBox` — the space it is drawn
+in, which is what a drawing has to match. An animation answers with its frames, their delays
+and the number of the repeats.
+
+The switch is `tools.image_size` in the config, like every other tool of the house.
+
+### WebCodecs
+
+`@napi-rs/webcodecs` brings the WebCodecs API of the browser to Node.js: a decoder of the
+pictures and of the video, an encoder of the video, and the muxers of the containers.
+
+It reaches the program of Code Mode as a **facade of plain data** — the same shape as `pixels`
+and `colors`: the bytes travel in base64, and nothing native crosses the border.
+
+```js
+const what = await library.call('media.info', [{ media: bytes }]);
+// what.mime, what.width, what.height, what.frames, what.delays
+
+const pixels = await library.call('media.decode', [{ image: bytes }]);
+// pixels.bytes — the pixels in base64, pixels.width, pixels.height
+
+const frames = await library.call('media.frames', [{ media: bytes }]);
+// frames.images — the frames of the animation, each with its bytes and its duration
+```
+
+The library is an **optional dependency**: the package without it works, and the operation
+answers with a refusal instead of a crash. The information about a file is read from the bytes
+themselves, so it is there even without the library.
+
+The **native** access to the classes of WebCodecs (`VideoEncoder`, `VideoFrame`, …) is not
+there yet: those classes throw when they are called without `new`, and the bridge of the
+libraries calls the members exactly that way. The facade is the way that works today.
+
+### The foundation of the animations
+
+Not the support of the animations, but the ground under it: the house reads the frames of an
+animation and writes one back.
+
+- `sharp` reads the frames of a GIF and of a WebP and writes both. **A frame is read without
+  `animated: true`** — with it, sharp returns the strip (the height times the number of the
+  frames).
+- `upng-js` reads and writes the **APNG**, which sharp does not know: for sharp an APNG is
+  just a PNG, and `metadata().pages` of it is `undefined`.
+- WebCodecs reads all three alike and tells the duration of every frame.
+
+The command `info` tells about an animation:
+
+```bash
+ai-image info spinner.gif
+# spinner.gif · 16x16 gif · 109 bytes · alpha: opaque · animation: 2 frames, 200 ms, endless
+```
+
+**Two facts about the licences.** `@napi-rs/webcodecs` ships the native binaries of FFmpeg
+built with `--enable-gpl`: they are **GPLv3**, while this package is BSD-3-Clause. The library
+is optional, and the decision about publishing the package with those binaries is a decision
+of the maintainer.
+
 ## The worker
 
 A worker is a separate thread of the parent — or a separate process of it — that runs an

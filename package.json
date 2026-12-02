@@ -12,6 +12,7 @@
     "./ramdisk": "./src/access/ramdisk.js",
     "./code-mode": "./src/shared/code-mode.js",
     "./code-libraries": "./src/shared/code-libraries.js",
+    "./media": "./src/media/index.js",
     "./parser-sandbox": "./src/openai/parser-sandbox.js",
     "./assets": "./src/assets/index.js"
   },

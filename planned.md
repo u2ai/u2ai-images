@@ -1141,3 +1141,72 @@ multipart-правка с файлом `mask` — 200 и PNG.
   разделяется по первому `export`.
 - **Мягкое удаление спасает пути.** Путь, прописанный в коде проекта, не должен
   ломаться от того, что кто-то убрал ассет из библиотеки.
+
+---
+
+## 28. Вторая волна: `image_size`, WebCodecs и фундамент анимаций (2026-12-02)
+
+Решения пользователя:
+
+- новые модули живут в **`src/media/`** — отдельно от старого кода, чтобы их можно
+  было откатить целиком, не трогая основу;
+- WebCodecs в Code Mode — **сначала фасад плоских данных**, нативный доступ позже;
+- `@napi-rs/webcodecs` и `sharp-apng` — **`optionalDependency`**: пакет без них
+  работает, а каталог честно говорит, что библиотеки нет;
+- анимации — **только фундамент**: чтение кадров и метаданных, запись GIF/APNG.
+  Полной поддержки анимаций пока нет.
+
+### Что уже выяснено (факты, а не предположения)
+
+| Факт | Следствие |
+|---|---|
+| `@napi-rs/webcodecs` v1.5.0 ставится (win32-x64-msvc), бинарники — 55 MB | `optionalDependency`, а не обычная: пакет тяжелеет на 55 MB |
+| `ImageDecoder`, `VideoEncoder`, `VideoDecoder` **бросают при вызове без `new`** | мост `callMember` их не осилит → нативный путь отложен, сначала фасад |
+| `VideoFrame` без `new` даёт объект без прототипа → мост считает его хэндлом | лишний хэндл в таблице — мелочь, но повод для фасада |
+| sharp 0.35 умеет анимированные GIF и WebP: `pages`, `delay`, `loop`, `pageHeight` | GIF/WebP пишутся и читаются без новых зависимостей |
+| sharp **не** умеет APNG: `metadata().pages` у APNG — `undefined` | APNG — отдельный путь через `upng-js` |
+| `sharp-apng` 0.1.5 тянет `gifenc` и `upng-js`; его `encode` — `encode(bufs, w, h, ps, dels)` | форма вызова не совпадает с привычной — своя обёртка |
+| `@napi-rs/webcodecs` — **GPLv3** на бинарники (FFmpeg `--enable-gpl`), исходники — MIT | пакет BSD-3-Clause: публикация с этими бинарниками требует GPLv3. Решение — до `npm publish` |
+| `src/shared/code-libraries.js` **побайтово одинаков** в 5 пакетах дома | правка в нём — это ревендоринг (см. `u2ai-webdev/scripts/sync-code-mode.mjs`) |
+| `sharp(gif, {page: n})` даёт кадр; `{page: n, animated: true}` — полосу | читать кадры надо **без** `animated: true` при выборе страницы |
+
+### Шаги
+
+- [x] **step-28** — каркас `src/media/` и модуль размера: `src/media/image-size.js`
+      (размер из байтов: PNG, JPEG, GIF, WebP, AVIF, BMP; SVG — `viewBox`; анимация —
+      кадры, задержки, повторы), `src/media/index.js`, тест `test/media-image-size.test.js`.
+      Коммит `3eca942`.
+- [x] **step-29** — инструмент `image_size`: спецификация в `src/agent/tool-specs.js`,
+      исполнение в `src/agent/tools.js` через `src/media/tools.js`, список
+      `IMAGE_TOOLS` в `src/agent/worker.js`, переключатель `config.tools.image_size`
+      в `src/config/defaults.js`, тест `test/media-tool-image-size.test.js`.
+      Коммит `67da8d3`.
+- [x] **step-30** — фасад WebCodecs для Code Mode: `src/media/code-media.js`
+      (операции `decode`, `info`, `frames` — плоские данные, байты в base64).
+      **Фасад выставлен как facilities** (`media.decode`, `media.info`, `media.frames`), а не
+      правкой вендоримого `src/shared/code-libraries.js`: тот файл одинаков в 5 пакетах
+      дома, и его правка потребовала бы ревендоринга. `@napi-rs/webcodecs` и
+      `sharp-apng` — `optionalDependencies`. Тесты `test/media-code-webcodecs.test.js`,
+      `test/media-code-mode.test.js`. Коммит `91dd48d`.
+- [x] **step-31** — фундамент анимаций: `src/media/animation.js` (кадры GIF/WebP,
+      метаданные, запись GIF), `src/media/apng.js` (чтение и запись APNG через
+      `upng-js`), `src/media/index.js`. `info_image` и команда `info` показывают кадры,
+      задержки и повторы. Тест `test/media-animation.test.js`. Коммит `e30ad90`.
+- [x] **step-32** — сборка: `npm test` — 425 тестов, 424 проходят, 1 пропущен (живой
+      сетевой), 0 падений; `npm run check` — 214/214 файлов. README (EN): раздел
+      «The media layer». `planned.md` (RU). `src/index.js` и `package.json` (`./media`).
+      Скрипт `scripts/sync-media.mjs` разносит копии по дому (25 файлов в 5 пакетов).
+      Тест `test/media-contract.test.js`.
+
+### Что важно помнить
+
+- **Кадр читается без `animated: true`.** `sharp(gif, {page: 1, animated: true})`
+  отдаёт **полосу** (высота × число кадров), а `{page: 1}` — один кадр.
+- **APNG для sharp — просто PNG.** `metadata().pages` у него `undefined`, читать
+  надо через `upng-js` или `ImageDecoder` из WebCodecs (он APNG понимает:
+  `frameCount` и `duration` — правильные).
+- **Мост не переживает нативные классы.** `callMember` зовёт `fn.apply`, а
+  `ImageDecoder`/`VideoEncoder` без `new` бросают. Пока нативного пути нет —
+  фасад, который говорит только «дай байты, получишь данные».
+- **Фасад отвечает данными, а не хэндлами.** Как `pixels` и `colors`: матрица
+  входит массивом массивов и выходит массивом массивов.
