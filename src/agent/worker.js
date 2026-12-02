@@ -41,6 +41,7 @@ export const IMAGE_TOOLS = Object.freeze([
     'alpha_image',
     'vectorize_image',
     'edit_svg',
+    'draw_svg',
     'polish_svg',
     'compare_images',
     'view_image',
@@ -48,6 +49,9 @@ export const IMAGE_TOOLS = Object.freeze([
     'resize_image',
     'trim_image',
     'split_image',
+    'asset_search',
+    'asset_add',
+    'asset_use',
 ]);
 
 /**

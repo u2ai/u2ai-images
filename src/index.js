@@ -128,7 +128,12 @@ export {
     askSvgEdits,
     tidySvgAsset,
 } from './roles/svg-editor.js';
-export { SVG_EDITOR_SCHEMA } from './agent/schemas.js';
+export {
+    SVG_DRAWER_INSTRUCTIONS,
+    drawSvgDocument,
+    readSvgDocument,
+} from './roles/svg-drawer.js';
+export { SVG_EDITOR_SCHEMA, SVG_DRAWER_SCHEMA } from './agent/schemas.js';
 export { runSvgEditStage } from './stages/svg-edit.js';
 export { runSvgPolishStage } from './stages/svg-polish.js';
 

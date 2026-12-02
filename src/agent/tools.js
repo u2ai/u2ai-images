@@ -35,6 +35,7 @@ import {
 import { applyGeneratedAlphaMask } from '../image/alpha.js';
 import { vectorizePicture } from '../image/vectorize.js';
 import { editSvgDocument, tidySvgAsset } from '../roles/svg-editor.js';
+import { drawSvgDocument } from '../roles/svg-drawer.js';
 import { vectorModelFor } from '../model/vector.js';
 import { sniffImage } from '../openai/images.js';
 import { effortFor } from './effort.js';
@@ -358,6 +359,38 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 ok: result.ok,
                 reason: result.reason,
                 changed: result.changed,
+                problems: result.problems,
+            };
+        },
+
+        /**
+         * Draw a vector document with a text model.
+         *
+         * The model writes the document as code, so the result opens in a browser as it is.
+         * @param {{ prompt: string, output?: string, width?: number|null, height?: number|null,
+         *   model?: string|null }} args
+         * @returns {Promise<object>}
+         */
+        async draw_svg(args = {}) {
+            const output = args.output
+                ? await abs(args.output, { forWrite: true })
+                : await abs(path.join(assetsOf(), 'vector.svg'), { forWrite: true });
+            const result = await drawSvgDocument({
+                client,
+                config,
+                prompt: args.prompt ?? '',
+                output,
+                cwd,
+                width: args.width ?? null,
+                height: args.height ?? null,
+                model: args.model ?? config?.roles?.svgDrawer?.model ?? null,
+                signal,
+            });
+            return {
+                file: result.ok ? rel(result.path) : null,
+                ok: result.ok,
+                reason: result.reason,
+                model: result.model,
                 problems: result.problems,
             };
         },

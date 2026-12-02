@@ -7,7 +7,8 @@
  * @usedBy roles/planner, roles/processor, roles/corrector, roles/vectorizer,
  *          roles/svg-editor, agent/pipeline
  * @exports PLANNER_SCHEMA, PROCESSOR_SCHEMA, CORRECTOR_SCHEMA, VECTORIZER_SCHEMA,
- *          SVG_EDITOR_SCHEMA, ASSET_TAGS_SCHEMA, ROLE_SCHEMAS, schemaEnvelope, validateAgainst
+ *          SVG_EDITOR_SCHEMA, SVG_DRAWER_SCHEMA, ASSET_TAGS_SCHEMA, ROLE_SCHEMAS,
+ *          schemaEnvelope, validateAgainst
  * @ai.tags schema, roles
  * @ai.hint keep
  *
@@ -212,6 +213,21 @@ export const SVG_EDITOR_SCHEMA = object({
 });
 
 /**
+ * The answer of the drawer of a vector document: the document itself.
+ *
+ * The model writes the whole document, so the schema has one field — the text of the
+ * document. The check of the document is not the schema's work: a document that does not
+ * open is caught by the code that writes it.
+ */
+export const SVG_DRAWER_SCHEMA = object({
+    document: {
+        type: 'string',
+        description: 'The whole SVG document, as text.',
+    },
+    notes: { ...strings, description: 'What the drawing kept and what it lost.' },
+});
+
+/**
  * The answer of the namer of the tags: the words of an asset and what is in it.
  *
  * The schema lives in `assets/autotags` — with the module that asks for it — so the copy of
@@ -228,6 +244,7 @@ export const ROLE_SCHEMAS = Object.freeze({
     corrector: CORRECTOR_SCHEMA,
     vectorizer: VECTORIZER_SCHEMA,
     svgEditor: SVG_EDITOR_SCHEMA,
+    svgDrawer: SVG_DRAWER_SCHEMA,
     assetTagger: ASSET_TAGS_SCHEMA,
 });
 

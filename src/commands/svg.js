@@ -23,6 +23,7 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { editSvgDocument, tidySvgAsset } from '../roles/svg-editor.js';
+import { drawSvgDocument } from '../roles/svg-drawer.js';
 import { svgDocumentSummary } from '../image/svg-document.js';
 import { sniffImage } from '../openai/images.js';
 import {
@@ -43,7 +44,7 @@ export async function run(ctx) {
 
     // The mode is the first word when it names one; otherwise the first word is the
     // document and the mode is `edit`.
-    const known = ['edit', 'polish', 'inspect'];
+    const known = ['edit', 'polish', 'inspect', 'draw'];
     const first = String(options.positionals[0] ?? '').trim().toLowerCase();
     const mode = known.includes(first) ? first : 'edit';
     const file = known.includes(first)
@@ -52,10 +53,11 @@ export async function run(ctx) {
     if (!file) {
         throw usageError(
             'Give the document: `ai-image svg edit logo.svg "add a title"`, '
-            + '`ai-image svg polish logo.svg` or `ai-image svg inspect logo.svg`.',
+            + '`ai-image svg polish logo.svg`, `ai-image svg inspect logo.svg` '
+            + 'or `ai-image svg draw logo.svg "a fox badge"`.',
         );
     }
-    const task = mode === 'edit'
+    const task = mode === 'edit' || mode === 'draw'
         ? options.positionals.slice(known.includes(first) ? 2 : 1).join(' ').trim()
         : '';
 
@@ -135,6 +137,47 @@ export async function run(ctx) {
 
     const client = await createCommandClient({ config, env, renderer, options, cwd });
     try {
+        // `draw` — the model writes the document from nothing: a text model draws a vector.
+        if (mode === 'draw') {
+            if (!task) {
+                throw usageError('Say what to draw: `ai-image svg draw logo.svg "a fox badge"`.');
+            }
+            const result = await drawSvgDocument({
+                client,
+                config,
+                prompt: task,
+                output,
+                cwd,
+                width: options.width ?? null,
+                height: options.height ?? null,
+                reference,
+                model: options.model ?? config?.roles?.svgDrawer?.model ?? null,
+            });
+            if (!result.ok) {
+                renderer.line('warn', `The document was not drawn: ${result.reason}.`);
+                return options.json
+                    ? (renderer.json({
+                        type: 'result',
+                        status: 'failed',
+                        command: 'svg',
+                        mode,
+                        model: result.model,
+                        error: { message: result.reason },
+                        problems: result.problems,
+                    }), 1)
+                    : 1;
+            }
+            for (const note of result.notes) renderer.line('info', note);
+            return reportResult({ options, renderer }, {
+                command: 'svg',
+                mode,
+                model: result.model,
+                files: [result.path],
+                text: 'the document was drawn.',
+                problems: result.problems,
+            });
+        }
+
         const result = await editSvgDocument({
             client,
             config,

@@ -17,7 +17,7 @@ export const COMMANDS = Object.freeze([
     { name: 'generate', summary: 'Generate a picture from a prompt.', usage: 'ai-image generate "<prompt>" [--image <file>] [--purpose <name>] [--size <WxH>]' },
     { name: 'edit', summary: 'Edit a picture with a prompt.', usage: 'ai-image edit <file> "<prompt>" [--reference <file>] [--purpose <name>]' },
     { name: 'vectorize', summary: 'Turn a raster into SVG.', usage: 'ai-image vectorize <file> [--out <file.svg>]' },
-    { name: 'svg', summary: 'Edit a vector document with a text model, or tidy it.', usage: 'ai-image svg edit|polish|inspect <file.svg> ["what to change"] [--out <file.svg>]' },
+    { name: 'svg', summary: 'Edit a vector document with a text model, or tidy it.', usage: 'ai-image svg edit|polish|inspect|draw <file.svg> ["what to change"] [--out <file.svg>]' },
     { name: 'decorate', summary: 'Build a decorative layer: a CSS rule or an SVG file.', usage: 'ai-image decorate "<description>" [--kind css|svg] [--out <file>]' },
     { name: 'crop', summary: 'Crop a box out of a picture, or cut its padding off.', usage: 'ai-image crop <file> [--x <n> --y <n> --width <n> --height <n>] [--trim]' },
     { name: 'pad', summary: 'Extend the canvas to a frame, without touching the picture.', usage: 'ai-image pad <file> --width <n> --height <n> [--color <css>]' },

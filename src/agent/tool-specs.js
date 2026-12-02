@@ -186,6 +186,27 @@ const OWN_TOOL_SPECS = Object.freeze({
         required: ['input'],
         roles: [],
     },
+    draw_svg: {
+        configKey: 'image_vectorize',
+        description: 'Draw a vector document with a text model: it writes the whole document as code — '
+            + 'the paths, the letters, the frame and the viewBox. The document is code, so a text model '
+            + 'writes it: the result opens in a browser as it is, may be restyled and animated from the '
+            + 'outside, and carries no raster inside.',
+        parameters: {
+            type: 'object',
+            properties: {
+                output: str('Path of the written document, relative to the working directory.'),
+                prompt: str('What the document has to show.'),
+                width: int('The width of the frame, in pixels.'),
+                height: int('The height of the frame, in pixels.'),
+                model: str('The text model of the drawer. Empty = the model of the run.'),
+            },
+            required: ['prompt'],
+            additionalProperties: false,
+        },
+        required: ['prompt'],
+        roles: [],
+    },
     polish_svg: {
         configKey: 'image_vectorize',
         description: 'Check and tidy a vector document, without a model: the frame, the namespace, '

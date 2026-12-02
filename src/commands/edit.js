@@ -15,6 +15,7 @@ import { createImageSink } from '../core/sink.js';
 import { canonicalPurpose, PURPOSE_NAMES, resolvePurposeModel } from '../model/purpose.js';
 import { applyGeneratedAlphaMask, alphaFormatWarning } from '../image/alpha.js';
 import { sniffImage } from '../openai/images.js';
+import { svgToPng } from '../image/svg.js';
 import { readDesignDirection, withDesignDirection } from '../core/design.js';
 import {
     createCommandClient,
@@ -30,6 +31,11 @@ import {
 
 /**
  * Read a picture of the working directory, refusing the ones over the limit.
+ *
+ * A vector document is not a picture for the model: the raster models take the pixels, not
+ * the code of a document. So an SVG on the input is drawn here — locally, without a model —
+ * and the model gets the pixels of it. The name of the file stays the name of the
+ * document, so the report says what was changed.
  * @param {{ file: string, cwd: string, maxBytes: number|null }} options
  * @returns {Promise<{ filename: string, mime: string, bytes: Buffer }>}
  * @ai.hint io
@@ -42,7 +48,21 @@ async function readSource({ file, cwd, maxBytes }) {
         throw new Error(`The picture is larger than the limit of ${maxBytes} bytes: ${file}`);
     }
     const kind = sniffImage(bytes);
-    return { filename: path.basename(abs), mime: kind.mime, bytes };
+    if (kind.ext !== 'svg') return { filename: path.basename(abs), mime: kind.mime, bytes };
+
+    // The document is drawn here: ReSVG first, then the SVG side of sharp.
+    const drawn = await svgToPng(bytes).catch(() => null);
+    if (!drawn) {
+        throw new Error(`The vector document could not be drawn: ${file}. `
+            + 'The document may be broken, or the rasterizers of the machine may be missing.');
+    }
+    const name = path.basename(abs);
+    const stem = name.slice(0, name.length - path.extname(name).length);
+    return {
+        filename: `${stem}.png`,
+        mime: 'image/png',
+        bytes: drawn.png,
+    };
 }
 
 /**
