@@ -54,28 +54,6 @@ import { textModelProfile, snapEffort } from '../model/text.js';
 import { resolvePurposeModel } from '../model/purpose.js';
 import { fallbackChain, isModelLimited, isModelUnknown, isRouteUnsupported } from './fallback.js';
 import { aggregateFailure, createBackendPool } from './rotation.js';
-import { editPrompt, formatPicturePrompt, pictureForEditor } from '../roles/prompt-editor.js';
-import { rasterAlignToFrame } from '../image/raster.js';
-import { chooseBestAnswer } from './attempts.js';
-
-/**
- * Does the family need the editor of a prompt?
- *
- * The editor is asked for the seedream: the family edits a picture faithfully only when it is
- * told what to change and what to keep, and it is told that badly by a person — the words of
- * the operator are addressed to a person, not to a model. The other families do well with the
- * words as they are, and the editor would only cost a request and a second of time.
- *
- * The cut-out is not asked either: the cut-out has its own prompt, and the editor would only
- * make it longer.
- * @param {{ model: string, purpose?: string|null, format?: string|null }} options
- * @returns {boolean}
- */
-function promptEditorApplies({ model, purpose, format }) {
-    if (purpose === 'remove_background') return false;
-    if (String(format ?? '').toLowerCase() === 'svg') return false;
-    return /(?:^|\/)seedream[-_.]5[-_.]5(?:$|[-_.])/i.test(String(model ?? ''));
-}
 import {
     apimartBody,
     apimartModel,
@@ -107,58 +85,20 @@ const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const textOf = (value) => (typeof value === 'string' ? value : '');
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/**
- * The edit contract of Seedream 5.5: the task, the boundary of the change, and the promise
- * of what stays.
- *
- * The contract is the last thing the model reads, and it is what decides whether the edit is
- * good: an edit is judged by what it did NOT change. So the rule names the untouched parts
- * explicitly, and the rule of the seam — the new part has to continue the old one — is
- * spelled out, because a model that redraws the whole picture instead of continuing it is
- * the usual failure of this family.
- *
- * The first rule is the task itself, and it is above the others on purpose. A contract that
- * starts with the preservation tells the model that the empty space of the picture is
- * something to preserve — and a request to *complete* the picture then loses: the model
- * keeps the empty corner instead of drawing it. The preservation is about the parts that
- * carry something; the empty space belongs to the task.
- */
-const SEEDREAM_55_EDIT_GUARD = [
-    'Editing contract:',
-    '1. Task first — do exactly what the task asks, and nothing else. Where the task asks for '
-    + 'more of the subject, draw it there — including into the empty space of the frame that the '
-    + 'task names. The empty space of the frame is not something to keep: it is something the '
-    + 'task may fill.',
-    '2. Seam — the new work continues the old one: the same material, the same grain, the same '
-    + 'color and lighting, the same perspective and the same angle. The boundary between the '
-    + 'old part and the new one must not be visible.',
-    '3. Subject — the subject keeps its proportions and fills the frame of the answer the way it '
-    + 'fills the frame of the source. Do not shrink the subject, do not zoom it out, do not '
-    + 'crop it and do not leave a margin of empty space around it.',
-    '4. Untouched — everything the task does not name stays exactly as it is: the objects, the '
-    + 'fragments, the details, the edges, the colors, the textures, the markings, the position, '
-    + 'the perspective and the transparency of the background around the subject. Do not erase, '
-    + 'fade, remove, repaint or clean up anything of that. Do not add objects, shadows, '
-    + 'reflections, text or decorations that were not asked for. If the task names something to '
-    + 'remove, remove only that exact item and leave its neighbours intact.',
-].join('\n');
+/** The edit guard for Seedream 5.5: limit edits to the requested scope and protect unrelated pixels. */
+const SEEDREAM_55_EDIT_GUARD = 'Editing constraints: make only the changes explicitly requested. Preserve every unmentioned object, fragment, edge, color, texture, position and opacity exactly as in the source, including its transparency. Do not erase, fade, remove, repaint or make transparent any unmentioned detail. If the request names something to remove, remove only that exact item and leave neighboring objects and details intact. Do not add anything outside the requested changes.';
 
 /**
  * Add a narrow edit contract for Seedream 5.5 without changing generation or other model prompts.
- * @param {{ model: string, purpose?: string|null, format?: string|null, prompt: string,
- *   preserve?: string[] }} options
+ * @param {{ model: string, purpose?: string|null, format?: string|null, prompt: string }} options
  * @returns {string}
  */
-function editPromptForModel({ model, purpose, format, prompt, preserve = [] }) {
+function editPromptForModel({ model, purpose, format, prompt }) {
     const isSeedream55 = /(?:^|\/)seedream[-_.]5[-_.]5(?:$|[-_.])/i.test(String(model ?? ''));
     if (!isSeedream55 || purpose === 'remove_background' || String(format ?? '').toLowerCase() === 'svg') {
         return String(prompt ?? '');
     }
-    const keep = (Array.isArray(preserve) ? preserve : [])
-        .map((item) => String(item ?? '').trim())
-        .filter(Boolean);
-    const list = keep.length ? `Keep exactly as they are: ${keep.join('; ')}.` : '';
-    return `${String(prompt ?? '')}\n\n${list ? `${list}\n\n` : ''}${SEEDREAM_55_EDIT_GUARD}`;
+    return `${String(prompt ?? '')}\n\n${SEEDREAM_55_EDIT_GUARD}`;
 }
 
 /**
@@ -612,7 +552,7 @@ export async function createClient({ config, env = process.env, signal = null, o
         const root = normalizeBaseURL(backend.baseURL);
         const url = new URL(path, root);
         let attempt = 0;
-        for (;;) {
+        for (; ;) {
             const clientRequestId = randomUUID();
             const headers = {
                 Authorization: `Bearer ${backend.apiKey ?? ''}`,
@@ -1357,76 +1297,39 @@ export async function createClient({ config, env = process.env, signal = null, o
      * padding is an artifact of that route, not of the picture. And the prompt is the prompt
      * of the caller: the words about the padding would confuse a provider that never saw
      * a padded canvas.
-     *
-     * The provider is asked more than once: the model is not repeatable, and one of the
-     * answers is usually the edit while the others redraw the picture. The answers are
-     * measured against the source, and the one that kept the most of it wins.
      * @param {{ model: string, prompt: string, files: object[], size?: string|null,
      *   resolution?: string|null, background?: string|null, format?: string|null,
-     *   vector?: boolean, attempts?: number, signal?: AbortSignal|null }} params
+     *   vector?: boolean, signal?: AbortSignal|null }} params
      * @returns {Promise<{ payloads: string[], route: string, raw: object }|null>}
      * @ai.hint io
      */
     async function editViaApimart({ model, prompt, files, size, resolution, background, format,
-        vector = false, attemptCount = 1, signal: callSignal = null }) {
+        vector = false, signal: callSignal = null }) {
         if (vector) return null;
         const hosts = apimartHosts().filter((host) => host.apiKey && apimartModel(model));
         if (!hosts.length) return null;
         const images = files.map((file) => `data:${file.mime || 'image/png'};base64,${Buffer.from(file.bytes).toString('base64')}`);
-        const engine = config?.image?.rasterEngine ?? 'auto';
-        const rounds = Number.isSafeInteger(attemptCount) && attemptCount > 0 ? Math.min(attemptCount, 4) : 1;
-        const source = files[0]?.bytes ? Buffer.from(files[0].bytes) : null;
         let lastError = null;
         for (const backend of hosts) {
-            const answers = [];
             try {
-                for (let round = 0; round < rounds; round += 1) {
-                    const frame = files[0]?.bytes ? readImageSizeSafe(Buffer.from(files[0].bytes)) : null;
-                    const answer = await apimartOnce({
-                        model, prompt, images, size: null, resolution, frame, background,
-                        outputFormat: format === 'jpeg' ? 'jpeg' : 'png', backend, signal: callSignal,
-                    });
-                    answers.push(...answer.payloads);
-                }
+                const frame = files[0]?.bytes ? readImageSizeSafe(Buffer.from(files[0].bytes)) : null;
+                const answer = await apimartOnce({
+                    model, prompt, images, size: null, resolution, frame, background,
+                    outputFormat: format === 'jpeg' ? 'jpeg' : 'png', backend, signal: callSignal,
+                });
+                // The provider answers in the frame of its own; the caller expects the frame of
+                // the source. The provider was asked for the shape of the source, so the two
+                // agree in the proportions and the answer is scaled to the frame of the source.
+                const adapter = await rasterAdapter();
+                const target = frame ? `${frame.width}x${frame.height}` : null;
+                const payloads = target
+                    ? await fitPayloads(answer.payloads, target, adapter, 'fill')
+                    : answer.payloads;
+                return { ...answer, payloads };
             } catch (error) {
                 lastError = error;
                 announce({ type: 'request.error', backend: backend.baseURL, error: error?.message ?? String(error) });
-                continue;
             }
-            // The provider answers in a frame of its own; the caller expects the frame of
-            // the source. The picture decides how it gets there: the transparent margin
-            // is cut off, and then the proportions decide between an exact scale and a
-            // scale that fills the frame. The subject keeps its size either way.
-            const frame = files[0]?.bytes ? readImageSizeSafe(Buffer.from(files[0].bytes)) : null;
-            const aligned = [];
-            for (const payload of answers) {
-                const bytes = Buffer.from(payload, 'base64');
-                if (!frame) {
-                    aligned.push(payload);
-                    continue;
-                }
-                const fitted = await rasterAlignToFrame({
-                    bytes,
-                    width: frame.width,
-                    height: frame.height,
-                    engine,
-                }).catch(() => null);
-                aligned.push((fitted ?? bytes).toString('base64'));
-            }
-            // The best of the answers: the one that kept the most of the source.
-            const best = source
-                ? await chooseBestAnswer({ source, answers: aligned, engine }).catch(() => null)
-                : null;
-            const payloads = best ? [best.payload] : aligned;
-            if (best) {
-                announce({
-                    type: 'attempts.chosen',
-                    considered: best.considered,
-                    kept: best.kept,
-                    filled: best.filled,
-                });
-            }
-            return { payloads, route: 'apimart', raw: null };
         }
         if (lastError) throw lastError;
         return null;
@@ -1814,7 +1717,7 @@ export async function createClient({ config, env = process.env, signal = null, o
             async edit({
                 model = null, purpose = null, prompt, files = [], size = null, quality = null, n = null,
                 format = null, background = null, resolution = null, seed = null, compression = null,
-                frameCount = null, frameDurationMs = null, mask = null, attemptCount = 1, signal: callSignal = null,
+                frameCount = null, frameDurationMs = null, mask = null, signal: callSignal = null,
             } = {}) {
                 const usedModel = resolveModel({ model, purpose });
                 if (!usedModel) throw new ApiError('No image model is configured.', { code: 'NO_MODEL' });
@@ -1865,71 +1768,25 @@ export async function createClient({ config, env = process.env, signal = null, o
                 // The prompt repeats the alignment: the content keeps its own scale in the corner
                 // of the canvas, and the empty space is padding that is cut off afterwards.
                 let text = editPromptForModel({ model: usedModel, purpose, format, prompt });
-
-                // The editor of a prompt: a text model that sees the picture and writes the
-                // brief for the picture model. It is asked only when the family needs it —
-                // the seedream forgets the scope of a change and the untouched parts of the
-                // picture, and a brief written by a model that looked at the picture names
-                // both. The editor is a help, not a gate: when it cannot be asked, the words
-                // of the operator go to the picture model as they are.
-                if (promptEditorApplies({ model: usedModel, purpose, format })) {
-                    const brief = await editPrompt({
-                        client: api,
-                        config,
-                        prompt,
-                        image: files[0] ? pictureForEditor(files[0]) : null,
-                        signal: callSignal,
-                    });
-                    if (brief.edited) {
-                        announce({
-                            type: 'prompt.edited',
-                            model: brief.model,
-                            scope: brief.scope,
-                            preserve: brief.preserve.length,
-                        });
-                        text = editPromptForModel({
-                            model: usedModel,
-                            purpose,
-                            format,
-                            prompt: formatPicturePrompt({
-                                task: brief.prompt,
-                                preserve: brief.preserve,
-                            }),
-                        });
-                        // The brief is shown when the run is verbose: it is the one part of the
-                        // request the operator cannot guess from the words of the command.
-                        announce({
-                            type: 'prompt.brief',
-                            model: brief.model,
-                            scope: brief.scope,
-                            text: brief.prompt,
-                            notes: brief.notes,
-                        });
-                    } else {
-                        // The editor could not be asked, or it did not answer: the words of the
-                        // operator go to the picture model as they are. The reason is shown, so
-                        // a broken editor is not a mystery.
-                        announce({
-                            type: 'prompt.skipped',
-                            model: brief.model,
-                            notes: brief.notes,
-                        });
-                    }
-                }                if (padding) {
+                if (padding) {
                     const zone = `${padding.originalWidth}x${padding.originalHeight}`;
-                    text += `\n\nKeep the source artwork at its original scale and position in the top-left corner `
-                        + `(${zone} of a ${padding.width}x${padding.height} canvas); `
-                        + 'do not upscale, stretch, or recenter it. '
-                        + `Keep the content at its own size of ${zone} pixels: do not enlarge it to fill the canvas. `
-                        + 'The empty area is padding and will be cropped away.';
-                    // A cut-out of a padded source names the zone the object is in: without it the
-                    // model takes the whole canvas for the subject and keeps the background of
-                    // the picture inside the zone.
-                    if (background === 'transparent') {
-                        text += `\n\nCut out the object that is in the content zone of the canvas `
-                            + `(${zone} in the top-left corner): the background around that object inside the zone `
-                            + 'is background too and has to be transparent as well. '
-                            + 'The empty canvas outside the zone is padding, not the background of the picture.';
+                    const canvas = `${padding.width}x${padding.height}`;
+
+                    text += `\n\nThe source image occupies a ${zone}-pixel region starting at `
+                        + `(0, 0) in the top-left corner of the ${canvas}-pixel canvas. `
+                        + 'Keep the existing artwork in its original position and at its original scale. '
+                        + 'Do not resize, stretch, shift, or recenter it to fit the larger canvas. '
+                        + 'The source region is a placement reference, not a clipping boundary. '
+                        + 'New strokes and details may cross its right and bottom edges and continue '
+                        + 'into the available padding at the same scale as the existing artwork. '
+                        + 'Extend the artwork by drawing new material, not by enlarging or moving '
+                        + 'what is already there. Leave unused padding empty.';
+
+                    if (background === 'transparent' || background == 'auto') {
+                        text += '\n\nIsolate the subject from the background, including the background '
+                            + 'inside the original source region. Keep the background transparent '
+                            + 'throughout the canvas. Preserve all foreground details, including '
+                            + 'new details extending beyond the right or bottom edge of the source region.';
                     }
                 }
 
@@ -1985,14 +1842,13 @@ export async function createClient({ config, env = process.env, signal = null, o
                             if (onlyForeign) {
                                 const rescued = await editViaApimart({
                                     model: candidate,
-                                    prompt: text,
+                                    prompt: editPromptForModel({ model: candidate, purpose, format, prompt }),
                                     files,
                                     size: null,
                                     resolution,
                                     background,
                                     format,
                                     vector,
-                                    attempts,
                                     signal: callSignal,
                                 });
                                 if (rescued) {
@@ -2049,14 +1905,13 @@ export async function createClient({ config, env = process.env, signal = null, o
                             if (isModelLimited(error)) {
                                 const rescued = await editViaApimart({
                                     model: candidate,
-                                    prompt: text,
+                                    prompt: editPromptForModel({ model: candidate, purpose, format, prompt }),
                                     files,
                                     size: null,
                                     resolution,
                                     background,
                                     format,
                                     vector,
-                                    attempts,
                                     signal: callSignal,
                                 });
                                 if (rescued) {
@@ -2086,14 +1941,13 @@ export async function createClient({ config, env = process.env, signal = null, o
                 // provider that never saw a padded canvas.
                 const rescued = await editViaApimart({
                     model: usedModel,
-                    prompt: text,
+                    prompt: editPromptForModel({ model: usedModel, purpose, format, prompt }),
                     files,
                     size: null,
                     resolution,
                     background,
                     format,
                     vector,
-                    attempts,
                     signal: callSignal,
                 });
                 if (rescued) {
