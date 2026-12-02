@@ -48,6 +48,7 @@ import { repairProgram } from './code-repair.js';
 import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
 import { assetTools } from '../assets/tools.js';
 import { mediaSize } from '../media/tools.js';
+import { mediaDecode, mediaFrames, mediaInfo } from '../media/code-media.js';
 
 export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
 
@@ -637,6 +638,12 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 // without going through the tool, and take the bytes itself.
                 facilities: {
                     ...access,
+                    // **Медиа дома.** Декодер WebCodecs, сведения о файле и кадры анимации —
+                    // то, что есть у программы, но чего нет у инструментов. Фасад
+                    // плоских данных: байты входят в base64 и выходят в base64.
+                    'media.decode': async (params = {}) => await mediaDecode(params ?? {}),
+                    'media.info': async (params = {}) => await mediaInfo(params ?? {}),
+                    'media.frames': async (params = {}) => await mediaFrames(params ?? {}),
                     'assets.search': async (params = {}) => await library.asset_search(params ?? {}),
                     'assets.add': async (params = {}) => await library.asset_add(params ?? {}),
                     'assets.use': async (params = {}) => await library.asset_use(params ?? {}),
@@ -720,6 +727,29 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                         arguments: {
                             name: 'The name of the asset.',
                             mode: 'How the bytes are given: path | url | base64 | bytes.',
+                        },
+                    },
+                    'media.decode': {
+                        summary: 'Decode a picture into its pixels and answer with the bytes of them, '
+                            + 'in base64, and with the size of the picture.',
+                        arguments: {
+                            image: 'The bytes of the picture, in base64.',
+                            format: 'The mime type of the picture. Empty = told by the bytes.',
+                        },
+                    },
+                    'media.info': {
+                        summary: 'Tell what a media file is: the format, the frame, and the animation '
+                            + 'inside it — the frames, their delays and the number of the repeats.',
+                        arguments: {
+                            media: 'The bytes of the file, in base64.',
+                        },
+                    },
+                    'media.frames': {
+                        summary: 'The frames of an animation: their number, their delays and the pixels '
+                            + 'of the asked ones. Every frame answers with its bytes in base64.',
+                        arguments: {
+                            media: 'The bytes of the file, in base64.',
+                            indexes: 'The numbers of the frames to read. Empty = every frame.',
                         },
                     },
                 },
