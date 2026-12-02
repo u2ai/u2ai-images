@@ -109,9 +109,27 @@ test('the strategy of the planner holds the promised shape', () => {
         crop: null,
         pad: null,
         vectorize: false,
+        reuse: null,
         rationale: 'the subject has to be cut out',
     };
     const check = validateAgainst(PLANNER_SCHEMA, strategy);
+    assert.equal(check.ok, true, check.errors.join('; '));
+});
+
+test('the strategy of the planner may name an asset of the library', () => {
+    const check = validateAgainst(PLANNER_SCHEMA, {
+        purpose: 'generate',
+        size: null,
+        resolution: null,
+        format: 'png',
+        background: 'auto',
+        alphaMode: 'auto',
+        crop: null,
+        pad: null,
+        vectorize: false,
+        reuse: { name: 'fox-badge', path: '/home/user/.ai-assets/blobs/ab/abcdef' },
+        rationale: 'the library answers the task',
+    });
     assert.equal(check.ok, true, check.errors.join('; '));
 });
 

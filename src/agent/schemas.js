@@ -85,8 +85,11 @@ export const PLANNER_SCHEMA = object({
         type: 'string',
         enum: ['decompose', 'generate', 'edit', 'remove_background', 'upscale', 'unrotate'],
         description: 'What the picture is for.',
-    },
-    size: { ...nullableString, description: 'The frame of the picture, WIDTHxHEIGHT, or null to let the model choose.' },
+    },    size: { ...nullableString, description: 'The frame of the picture, WIDTHxHEIGHT, or null to let the model choose.' },
+    reuse: nullableObject({
+        name: { ...string, description: 'The name of the asset in the library of the house.' },
+        path: { ...string, description: 'The path of the file of the asset.' },
+    }, 'The asset of the library that answers the task; null when nothing there answers it.'),
     resolution: { ...nullableString, description: 'The resolution tier, or null.' },
     format: { type: 'string', enum: ['png', 'jpeg', 'webp'], description: 'The format of the file.' },
     background: {

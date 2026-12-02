@@ -5,7 +5,8 @@
  *          background, and what has to happen to the source before the model sees it.
  * @depends agent/ask, agent/schemas, agent/effort, model/purpose
  * @usedBy agent/pipeline, commands/process
- * @exports PLANNER_INSTRUCTIONS, defaultStrategy, normalizeStrategy, planStrategy
+ * @exports PLANNER_INSTRUCTIONS, defaultStrategy, normalizeStrategy, planStrategy,
+ *          libraryWords, findInLibrary
  * @ai.tags roles, planner, strategy
  * @ai.hint keep
  */
@@ -63,6 +64,7 @@ export function defaultStrategy(config = null) {
         crop: null,
         pad: null,
         vectorize: false,
+        reuse: null,
         rationale: 'The default strategy: a plain generation with the settings of the configuration.',
     };
 }
@@ -126,10 +128,71 @@ export function normalizeStrategy(raw, config = null) {
             }
             : null,
         vectorize: raw.vectorize === true,
+        reuse: raw.reuse && typeof raw.reuse === 'object'
+            && typeof raw.reuse.name === 'string' && raw.reuse.name.trim()
+            ? {
+                name: raw.reuse.name.trim(),
+                path: typeof raw.reuse.path === 'string' ? raw.reuse.path.trim() : '',
+            }
+            : null,
         rationale: typeof raw.rationale === 'string' && raw.rationale.trim()
             ? raw.rationale.trim()
             : base.rationale,
     };
+}
+
+/**
+ * The words of a task that may lead to an asset of the library.
+ *
+ * The words are the plain ones: the task of a run is a sentence, and the search wants the
+ * nouns of it. The words of the length of three and more are kept — a word of two letters
+ * finds nothing, and every search of the library costs a query.
+ * @param {string} task
+ * @returns {string[]} the words of the search
+ */
+export function libraryWords(task) {
+    const words = String(task ?? '').toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu) ?? [];
+    const stop = new Set([
+        'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'make', 'draw',
+        'picture', 'image', 'asset', 'background', 'style', 'design', 'page', 'site',
+        'картинка', 'картинку', 'картинки', 'изображение', 'изображения', 'для', 'что',
+        'это', 'или', 'нужна', 'нужно', 'надо', 'сделай', 'сделать', 'рисуй', 'нарисуй',
+    ]);
+    const out = [];
+    for (const word of words) {
+        if (stop.has(word)) continue;
+        if (!out.includes(word)) out.push(word);
+    }
+    return out.slice(0, 6);
+}
+
+/**
+ * The asset of the library that answers the task.
+ *
+ * The library is asked by the words of the task, and the first answer that is a picture is
+ * taken: the library is the house of the assets, and the assets there are the ones that
+ * were made on purpose.
+ *
+ * @param {{ config?: object|null, task?: string, cwd?: string }} request
+ * @returns {Promise<{ name: string, path: string }|null>} the asset, or null
+ */
+export async function findInLibrary({ config = null, task = '', cwd = process.cwd() } = {}) {
+    if (config?.assets?.enabled === false) return null;
+    const words = libraryWords(task);
+    if (!words.length) return null;
+    const { assetTools } = await import('../assets/tools.js');
+    const library = assetTools({ cwd, config });
+    for (const word of words) {
+        try {
+            const answer = await library.asset_search({ query: word, kind: 'image', limit: 3 });
+            const hit = (answer?.assets ?? [])[0];
+            if (hit?.path) return { name: hit.name, path: hit.path };
+        } catch {
+            // The library is not there: the run draws the picture as it would have anyway.
+            return null;
+        }
+    }
+    return null;
 }
 
 /**
@@ -148,6 +211,20 @@ export async function planStrategy({
     cwd = process.cwd(), design = '',
 }) {
     const fallback = defaultStrategy(config);
+
+    // **The library comes first, and it is free.** The library of the assets of the house is
+    // shared by every system, and an asset that is already there is not drawn again: the run
+    // that draws it anew pays for a picture that already exists. So the library is asked
+    // before the model — and when it answers, the model is not asked at all.
+    const reused = await findInLibrary({ config, task, cwd });
+    if (reused) {
+        return {
+            strategy: { ...fallback, reuse: reused },
+            source: 'library',
+            errors: [],
+        };
+    }
+
     if (!client?.responses) {
         return { strategy: fallback, source: 'default', errors: ['no text model is configured'] };
     }

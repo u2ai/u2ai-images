@@ -6,7 +6,7 @@
  * @depends stages/crop, stages/padding, stages/process, stages/alignment, stages/correction,
  *   stages/svg-edit, stages/svg-polish, image/alpha, roles/vectorizer
  * @usedBy agent/pipeline, commands/process
- * @exports PROCESSOR_INSTRUCTIONS, processAssets, assetUse
+ * @exports PROCESSOR_INSTRUCTIONS, processAssets, assetUse, reuseFromLibrary
  * @ai.tags roles, processor, assets
  * @ai.hint io
  * @ai.hint legacy-0.2
@@ -72,6 +72,62 @@ export function assetUse(plan, kind) {
 }
 
 /**
+ * Take the asset of the library that answers the task, and copy it into the project.
+ *
+ *   The library of the assets of the house is shared by every system, and an asset that is
+ *   already there is not made again: the run takes it, copies it into the working
+ *   directory, and nobody is paid for a picture that exists already.
+ *
+ *   The file of the asset is copied, not linked: the project keeps its own file, and the
+ *   removal of the asset from the library does not break the project. The contract of the
+ *   project says where the file came from.
+ *
+ * @param {{ config?: object|null, plan?: object, cwd?: string, outputDir?: string|null,
+ *   signal?: AbortSignal|null }} request
+ * @returns {Promise<{ summary: string, note: string, assets: object[], files: string[] }|null>}
+ * @exports
+ * @ai.hint io
+ */
+export async function reuseFromLibrary({
+    config = null, plan = {}, cwd = process.cwd(), outputDir = null, signal = null,
+} = {}) {
+    const wanted = plan?.reuse;
+    if (!wanted?.path || !wanted?.name) return null;
+    signal?.throwIfAborted();
+
+    const { assetTools } = await import('../assets/tools.js');
+    const library = assetTools({ cwd, config });
+    let asset = null;
+    try {
+        asset = await library.asset_use({ name: wanted.name, mode: 'path' });
+    } catch {
+        // The asset is not in the library any more: the run draws the picture as it would
+        // have anyway.
+        return null;
+    }
+    if (!asset?.path) return null;
+
+    const dir = path.resolve(cwd, outputDir ?? config?.image?.outputDir ?? '.ai/assets');
+    const name = path.basename(String(asset.path));
+    const target = path.join(dir, name);
+    const { mkdir, copyFile } = await import('node:fs/promises');
+    await mkdir(dir, { recursive: true });
+    await copyFile(asset.path, target).catch(() => null);
+
+    const rel = path.relative(cwd, target).split(path.sep).join('/');
+    return {
+        summary: `The asset "${asset.name}" of the library was taken: ${rel}.`,
+        note: `The asset "${asset.name}" of the library answers the task: no model was paid for a picture that exists already.`,
+        assets: [{
+            path: rel,
+            format: asset.format ?? '',
+            use: 'the picture of the task, taken from the library of the house.',
+        }],
+        files: [rel],
+    };
+}
+
+/**
  * Carry the plan out and report what was made.
  * @param {{ client: object, config?: object|null, task: string, plan: object, sources?: string[],
  *   references?: string[], design?: string,
@@ -90,6 +146,21 @@ export async function processAssets({
     const notes = [];
     const assets = [];
     const files = [];
+
+    // 0. The library of the house: when the asset of the library answers the task, the run
+    // takes it and nobody is paid for a picture that exists already.
+    const reused = await reuseFromLibrary({ config, plan, cwd, outputDir, signal });
+    if (reused) {
+        notes.push(reused.note);
+        return {
+            summary: reused.summary,
+            assets: reused.assets,
+            typography: [],
+            notes,
+            files: reused.files,
+            strategy: plan,
+        };
+    }
 
     // 1. The source is brought to the working form the planner asked for.
     const cropped = await runCropStage({ sources, plan, cwd, config, signal });
