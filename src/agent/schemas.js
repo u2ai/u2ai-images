@@ -217,7 +217,9 @@ export const SVG_EDITOR_SCHEMA = object({
  * The schema lives in `assets/autotags` — with the module that asks for it — so the copy of
  * the module in the other packages of the house carries its own schema with it.
  */
-export { ASSET_TAGS_SCHEMA } from '../assets/autotags.js';
+import { ASSET_TAGS_SCHEMA } from '../assets/autotags.js';
+
+export { ASSET_TAGS_SCHEMA };
 
 /** Every schema of a role, by the name of the role. */
 export const ROLE_SCHEMAS = Object.freeze({

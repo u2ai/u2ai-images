@@ -30,8 +30,10 @@
 import path from 'node:path';
 import { openAssetsStore } from '../assets/store.js';
 import { mergeTags, tagListText } from '../assets/tags.js';
+import { assetUsePayload } from '../assets/tools.js';
 import { autoTagsFor } from '../assets/autotags.js';
 import { defaultAssetsHome, assetsBlobsDir, assetsDbFile } from '../assets/paths.js';
+import { publishAssets } from '../core/publish.js';
 import { createCommandClient, reportResult, usageError } from './common.js';
 
 /**
@@ -171,6 +173,37 @@ export async function run(ctx) {
             renderer.write(`Tags: ${asset.tags.join(', ') || '—'}\n`);
             renderer.write(`Collection: ${asset.collection || '—'}\n`);
             if (asset.description) renderer.write(`Description: ${asset.description}\n`);
+            return 0;
+        }
+
+        if (action === 'use') {
+            const name = options.positionals[1];
+            if (!name) throw usageError('Give the name: `ai-image assets use logo --mode path`.');
+            const asset = library.get(name);
+            if (!asset) {
+                renderer.line('fail', `The asset is not in the library: ${name}`);
+                return 1;
+            }
+            const bytes = await library.read(asset);
+            const payload = assetUsePayload({
+                asset,
+                path: library.path(asset),
+                bytes,
+                mode: options.mode ?? 'path',
+            });
+            // The contract of the project says where the asset came from.
+            await publishAssets({
+                cwd,
+                assets: [{ name: asset.name, path: payload.path, store: asset.store }],
+            }).catch(() => null);
+            if (options.json) {
+                renderer.json({ type: 'result', status: 'ok', command: 'assets', action, ...payload });
+                return 0;
+            }
+            if (payload.mode === 'path') renderer.write(`${payload.path}\n`);
+            else if (payload.mode === 'url') renderer.write(`${payload.url}\n`);
+            else if (payload.mode === 'base64') renderer.write(`${payload.base64}\n`);
+            else renderer.write(`${payload.bytes} bytes of ${payload.format}\n`);
             return 0;
         }
 

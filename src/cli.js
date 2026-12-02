@@ -80,6 +80,7 @@ export function parseArgv(argv) {
             description: { type: 'string' },
             limit: { type: 'string' },
             'auto-tags': { type: 'boolean', default: false },
+            mode: { type: 'string' },
             json: { type: 'boolean', default: false },
             quiet: { type: 'boolean', default: false },
             headless: { type: 'boolean', default: false },

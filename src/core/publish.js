@@ -14,14 +14,13 @@
  *
  * @depends node:path, shared/house
  * @usedBy commands/generate, commands/edit, commands/process
- * @exports publishPictures, assetsRel
+ * @exports publishPictures, publishAssets, assetsRel
  * @ai.tags house, manifest, images
  * @ai.hint io
  */
 
 import path from 'node:path';
 import { HOUSE_SYSTEMS, publish, toProjectPath } from '../shared/house.js';
-
 /** The directory of the assets of the house, as the config asks for it. */
 const ASSETS_DIR = '.ai/assets';
 
@@ -84,5 +83,44 @@ export async function publishPictures({ cwd = process.cwd(), config = null, file
         delivery: `${projectRel(root, delivery)}/`,
         artifacts,
         extra,
+    });
+}
+
+/**
+ * Sign the contract of the project for the assets the run took out of the library.
+ *
+ * The library is shared, and the asset it gave may live outside the project: the path of it
+ * is an absolute one, and the contract keeps it as it is. So the contract says where the
+ * asset came from — the library, the project, or a file of somebody else — and the next
+ * run knows that the file of the project is a copy of the asset of the library.
+ *
+ * @param {{ cwd?: string, assets?: Array<{ name: string, path: string, store?: string }>,
+ *   extra?: object }} options
+ * @returns {Promise<object|null>} the contract after the change, or null
+ * @exports
+ * @ai.hint io
+ */
+export async function publishAssets({ cwd = process.cwd(), assets = [], extra = {} } = {}) {
+    const root = path.resolve(String(cwd ?? process.cwd()));
+    const list = (Array.isArray(assets) ? assets : [])
+        .map((asset) => ({
+            name: String(asset?.name ?? '').trim(),
+            path: String(asset?.path ?? '').trim(),
+            store: String(asset?.store ?? 'blob'),
+        }))
+        .filter((asset) => asset.name && asset.path);
+    if (!list.length) return null;
+
+    const artifacts = { assets: list.map((asset) => asset.path) };
+    const from = {
+        assets: list.map((asset) => ({
+            name: asset.name,
+            path: asset.path,
+            store: asset.store,
+        })),
+    };
+    return await publish(root, HOUSE_SYSTEMS.images, {
+        artifacts,
+        extra: { ...extra, ...from },
     });
 }

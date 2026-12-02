@@ -31,7 +31,7 @@ export const COMMANDS = Object.freeze([
     { name: 'info', summary: 'Tell what a picture is: format, frame, alpha, weight.', usage: 'ai-image info <file>' },
     { name: 'purpose', summary: 'Show the purpose map and the model each purpose resolves to.', usage: 'ai-image purpose [--list]' },
     { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>]' },
-    { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|tag|rm|restore|purge|tags|path' },
+    { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|use|tag|rm|restore|purge|tags|path' },
     { name: 'config', summary: 'Create, show or locate the configuration.', usage: 'ai-image config [init|show|path]' },
 ]);
 
@@ -168,6 +168,7 @@ The library of the assets:
   ai-image assets add picture.png --tags logo,sign     put a file into the library
   ai-image assets search "sign"                       find an asset by its words
   ai-image assets show logo                            what an asset is and where its file is
+  ai-image assets use logo --mode path                take an asset out: path | url | base64 | bytes
   ai-image assets tag logo sign,dark                   change the tags of an asset
   ai-image assets rm logo                              take an asset out; the file stays
   ai-image assets restore logo                         bring it back
