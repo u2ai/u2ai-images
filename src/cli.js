@@ -14,6 +14,7 @@ import { checkNodeVersion, exitCodeFor } from './cli/compatibility.js';
 import { createRenderer, createPlainRenderer, detectMode } from './cli/renderer.js';
 import { COMMANDS, HELP, commandNames } from './help.js';
 import { keyForBackend } from './openai/backend-key.js';
+import { isApimartHost } from './openai/apimart.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -249,6 +250,9 @@ export function configOverrides(options) {
         image.frameDurationMs = flagNumber(options.frameDuration);
     }
     if (options.mask) image.mask = options.mask;
+    if (options.attempts !== null && options.attempts !== undefined) {
+        image.attempts = flagNumber(options.attempts);
+    }
     if (options.purpose) image.purpose = options.purpose;
     if (options.engine) image.rasterEngine = options.engine;
     if (options.alphaMode) image.alphaMode = options.alphaMode;
@@ -290,13 +294,17 @@ export function applyBackendOverride({ config, options, env = process.env }) {
         env,
     });
     const entry = { baseURL, ...(key ? { apiKey: key } : {}) };
+    // The host of another protocol keeps its own way of answering: the picture route is its
+    // own, and the text route of the house stays where it was. A provider that speaks only
+    // the language of pictures cannot answer the brief of the editor.
+    const foreign = isApimartHost(baseURL);
     return {
         ...config,
         baseURL,
         ...(key ? { apiKey: key } : {}),
-        backends: [entry],
+        backends: foreign ? config.backends : [entry],
         imagesBackends: [entry],
-        backendUrls: [baseURL],
+        backendUrls: foreign ? config.backendUrls : [baseURL],
     };
 }
 

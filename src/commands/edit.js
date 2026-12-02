@@ -119,6 +119,10 @@ export async function run(ctx) {
         '--frame-duration',
         { min: 20, max: 2000 },
     );
+    // How many answers the model is asked for: the house keeps the best one. A picture model
+    // is not repeatable, and one of the answers is usually the edit while the others redraw
+    // the picture from scratch.
+    const attemptCount = numberOption(options.attempts ?? config?.image?.attempts ?? null, '--attempts', { min: 1, max: 4 }) ?? 1;
     const target = outputTarget({ options, config, cwd });
 
     const limit = config?.limits?.maxImageBytes ?? null;
@@ -177,6 +181,7 @@ export async function run(ctx) {
             frameCount,
             frameDurationMs: frameDuration,
             mask,
+            attempts: attemptCount,
             signal: null,
         });
         const sink = createImageSink({ target: target.target, format, prefix: 'ai-image-edit' });

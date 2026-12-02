@@ -199,6 +199,15 @@ export const defaults = {
         /** The mask picture of an edit: the area of the source that is repainted. */
         mask: null,
         /**
+         * How many answers a model is asked for, and how many the house keeps.
+         *
+         * A picture model is not repeatable: the same request with the same picture gives a
+         * different answer every time, and one of the answers is usually the edit while the
+         * others redraw the picture. The house asks for a few and keeps the best one — the
+         * one that kept the most of the source.
+         */
+        attempts: null,
+        /**
          * Where the pictures are written, relative to the working directory.
          *
          * The pictures of the house live in the house: `.ai/assets/` is the default. The
@@ -350,6 +359,17 @@ export const defaults = {
         learner: {},
         decorator: {},
         vectorizer: {},
+        /**
+         * The editor of a prompt: a text model that sees the picture and writes the brief for
+         * the picture model. It is asked for the seedream, whose edits need the scope of the
+         * change and the list of what has to stay.
+         */
+        promptEditor: {
+            /** The model that writes the brief. */
+            model: 'openai/gpt-6.1-terra',
+            /** The effort of the brief: the highest one — the editor has to look carefully. */
+            effort: 'xhigh',
+        },
         /** The editor of a vector document: a text model that reads the SVG as code. */
         svgEditor: {},
         /** The drawer of a vector document: a text model that writes the SVG as code. */

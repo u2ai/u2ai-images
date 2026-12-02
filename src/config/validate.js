@@ -206,6 +206,10 @@ export function validateConfig(config) {
     if (c.image.mask !== null && (typeof c.image.mask !== 'string' || !c.image.mask.trim())) {
         fail('image.mask: непустая строка или null');
     }
+    if (c.image.attempts !== null
+        && !(Number.isSafeInteger(c.image.attempts) && c.image.attempts >= 1 && c.image.attempts <= 4)) {
+        fail('image.attempts: целое 1..4 или null');
+    }
     if (c.image.resolution !== null && !ENUMS.resolutions.includes(String(c.image.resolution))) {
         fail(`image.resolution: ${ENUMS.resolutions.join(' | ')}`);
     }

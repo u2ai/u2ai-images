@@ -242,6 +242,14 @@ export function describeEvent(event) {
     if (event.type === 'response.payload') return `the answer carries ${event.count ?? 1} picture(s)`;
     if (event.type === 'host.broke') return `${event.backend} has no money left`;
     if (event.type === 'model.fallback') return `${event.from} → ${event.to ?? 'no model'}`;
+    // The brief of the picture model: what the text model wrote for it, and what it saw.
+    if (event.type === 'prompt.edited') {
+        return `the prompt was written by ${event.model ?? 'the editor'} · ${event.scope ?? 'the task'}`;
+    }
+    if (event.type === 'prompt.brief') {
+        const head = String(event.text ?? '').split('\n')[0] ?? '';
+        return `the brief: ${head}${event.notes ? `\n${event.notes}` : ''}`;
+    }
     if (event.type === 'journal.hit') return 'the answer was already paid for';
     if (event.type === 'batch.submit') return `the batch ${event.id} is submitted to ${event.host} (${event.requests} requests)`;
     if (event.type === 'batch.fetched') return `the batch ${event.id} is done: ${event.answers} answers`;

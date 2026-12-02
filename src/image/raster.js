@@ -377,6 +377,56 @@ export async function rasterIsOpaque(file, { cwd = process.cwd(), engine = 'auto
 }
 
 /**
+ * How much of the source survived in the answer.
+ *
+ * An edit has to keep the picture it was given: the parts it did not touch have to be the
+ * very same pixels. The measure is the share of the pixels of the source that the answer
+ * still carries — the same place, and nearly the same color.
+ *
+ * The measure is what tells a good edit from a bad one without a model: the answer that
+ * redrew the whole picture has a low score, and the answer that continued the picture where
+ * it was asked to has a high one.
+ * @param {{ source: Buffer, answer: Buffer, engine?: string, tolerance?: number }} options
+ * @returns {Promise<number|null>} 0..1, or null when a picture cannot be read
+ * @exports
+ * @ai.hint io
+ */
+export async function rasterPreservedShare({ source, answer, engine = 'auto', tolerance = 24 } = {}) {
+    const one = await decodeRgba(source, engine).catch(() => null);
+    if (!one?.width) return null;
+    // The answer comes in a frame of its own: it is brought to the frame of the source
+    // first, so that the pixels that are compared are the same pixels of the picture.
+    const two = await decodeRgba(
+        await rasterAlignToFrame({ bytes: answer, width: one.width, height: one.height, engine }),
+        engine,
+    ).catch(() => null);
+    if (!two?.width) return null;
+    const width = Math.min(one.width, two.width);
+    const height = Math.min(one.height, two.height);
+    if (!width || !height) return null;
+    let kept = 0;
+    let total = 0;
+    for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+            const a = (y * one.width + x) * 4;
+            const b = (y * two.width + x) * 4;
+            const alphaA = one.data[a + 3];
+            const alphaB = two.data[b + 3];
+            // A pixel of the source that is nothing: the answer may fill it — that is often
+            // the very task. It is not counted against the answer.
+            if (alphaA < 16) continue;
+            total += 1;
+            const dr = Math.abs(one.data[a] - two.data[b]);
+            const dg = Math.abs(one.data[a + 1] - two.data[b + 1]);
+            const db = Math.abs(one.data[a + 2] - two.data[b + 2]);
+            const da = Math.abs(alphaA - alphaB);
+            if (dr <= tolerance && dg <= tolerance && db <= tolerance && da <= tolerance) kept += 1;
+        }
+    }
+    return total ? kept / total : null;
+}
+
+/**
  * The cleared share of the frame: `1 - mean(alpha)`.
  *
  * A real cut-out removes a large part of the picture; a painted transparency plate leaves only a
@@ -646,6 +696,98 @@ export async function rasterTrim({
         input, output, x: left, y: top, width: box.width, height: box.height, cwd, signal, engine,
     });
     return { changed: true, reason: 'trimmed', before, after: { width: result.width, height: result.height } };
+}
+
+/**
+ * Cut the transparent border off the bytes of a picture.
+ *
+ * A provider that answers with a transparent background leaves a margin of nothing around
+ * the subject: the picture is smaller than the frame it travels in. Scaling that picture to
+ * the frame of the source would scale the margin too, and the subject would come out
+ * smaller than it was.
+ *
+ * The cut is made on the alpha channel alone: a pixel that is not fully transparent belongs
+ * to the picture. The answer is null when the picture has no transparent border, or when the
+ * content is too small to be the subject of the picture.
+ * @param {{ bytes: Buffer, engine?: string, threshold?: number }} options
+ * @returns {Promise<Buffer|null>} the cut picture, or null when there was nothing to cut
+ * @exports
+ * @ai.hint io
+ */
+export async function rasterTrimTransparentBytes({ bytes, engine = 'auto', threshold = 0 } = {}) {
+    const frame = await decodeRgba(bytes, engine).catch(() => null);
+    if (!frame?.width || !frame?.height) return null;
+    const alphaOf = (x, y) => frame.data[(y * frame.width + x) * 4 + 3];
+    let top = 0;
+    let bottom = frame.height - 1;
+    let left = 0;
+    let right = frame.width - 1;
+    // The border is cut while the whole row or column is transparent.
+    const rowEmpty = (y) => {
+        for (let x = 0; x < frame.width; x += 1) if (alphaOf(x, y) > threshold) return false;
+        return true;
+    };
+    const columnEmpty = (x) => {
+        for (let y = 0; y < frame.height; y += 1) if (alphaOf(x, y) > threshold) return false;
+        return true;
+    };
+    while (top < bottom && rowEmpty(top)) top += 1;
+    while (bottom > top && rowEmpty(bottom)) bottom -= 1;
+    while (left < right && columnEmpty(left)) left += 1;
+    while (right > left && columnEmpty(right)) right -= 1;
+    const width = right - left + 1;
+    const height = bottom - top + 1;
+    if (width === frame.width && height === frame.height) return null;
+    // A cut that leaves almost nothing is not a cut: the picture was already the subject.
+    if (width < frame.width * 0.1 || height < frame.height * 0.1) return null;
+    const cut = {
+        width,
+        height,
+        data: Buffer.alloc(width * height * 4),
+    };
+    for (let y = 0; y < height; y += 1) {
+        const from = ((y + top) * frame.width + left) * 4;
+        frame.data.copy(cut.data, y * width * 4, from, from + width * 4);
+    }
+    return await encodeRgba(cut, { format: 'png' }, engine);
+}
+
+/**
+ * Bring a picture that came from a provider into the frame of its source.
+ *
+ * A provider answers in a frame of its own, and the answer is not always the subject in it:
+ * the picture may carry a margin of nothing around the subject, and its proportions may not
+ * be the proportions of the source. The picture has to end up in the frame of the source,
+ * and the way to that is decided by the picture itself:
+ *
+ *   1. The transparent margin is cut off first. The margin is not part of the picture, and
+ *      scaling it would shrink the subject.
+ *   2. Then the proportions are compared. When the content keeps the proportions of the
+ *      frame, it is scaled exactly — nothing is cut away, nothing is stretched.
+ *   3. When the proportions differ, the content is scaled with its proportions kept and the
+ *      overflow is cut away: the subject fills the frame, and the frame is the frame of the
+ *      source.
+ *
+ * @param {{ bytes: Buffer, width: number, height: number, engine?: string, tolerance?: number }} options
+ * @returns {Promise<Buffer|null>} the picture in the frame, or null when it cannot be read
+ * @exports
+ * @ai.hint io
+ */
+export async function rasterAlignToFrame({ bytes, width, height, engine = 'auto', tolerance = 0.02 } = {}) {
+    const targetWidth = Math.max(1, Math.round(width));
+    const targetHeight = Math.max(1, Math.round(height));
+    const trimmed = await rasterTrimTransparentBytes({ bytes, engine });
+    const source = trimmed ?? bytes;
+    const frame = await decodeRgba(source, engine).catch(() => null);
+    if (!frame?.width || !frame?.height) return null;
+    // The proportions of the content against the proportions of the frame.
+    const contentRatio = frame.width / frame.height;
+    const targetRatio = targetWidth / targetHeight;
+    const differs = Math.abs(Math.log(contentRatio / targetRatio)) > tolerance;
+    // The content fills the frame: the proportions are kept and the overflow is cut away.
+    // The content is exact: the frame is filled exactly, nothing is cut away.
+    const fit = differs ? 'cover' : 'fill';
+    return await rasterFitToFrame({ bytes: source, width: targetWidth, height: targetHeight, fit, engine });
 }
 
 /**
