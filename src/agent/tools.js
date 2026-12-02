@@ -44,6 +44,7 @@ import { resolveInside } from '../access/paths.js';
 import { writeFileAtomic } from '../shared/house.js';
 import { toolSpecs } from './tool-specs.js';
 import { createCodeModeRunner } from './code-mode.js';
+import { repairProgram } from './code-repair.js';
 import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
 import { assetTools } from '../assets/tools.js';
 
@@ -697,6 +698,21 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                         },
                     },
                 },
+                // **Закон трёх попыток.** Провал программы чинит модель: дом спрашивает
+                // её узким запросом и запускает починенную программу снова.
+                repair: client?.responses?.create
+                    ? async ({ code, reason, output, error, attempt }) => await repairProgram({
+                        client,
+                        model: null,
+                        effort: null,
+                        code,
+                        reason,
+                        output,
+                        error,
+                        attempt,
+                        signal,
+                    })
+                    : null,
             });
             return await runner(args ?? {});
         },
