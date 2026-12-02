@@ -135,6 +135,8 @@ export const defaults = {
         image_alpha: true,
         /** Trace a raster into an SVG document, and edit and tidy the document. */
         image_vectorize: true,
+        /** The local filters of a picture: blur, sharpen, colours, grey. */
+        image_filter: true,
         /** Compare pictures. */
         image_compare: true,
         /** Look at a picture and describe it. */

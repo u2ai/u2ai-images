@@ -28,6 +28,8 @@ export const COMMANDS = Object.freeze([
     { name: 'alpha', summary: 'Build a real alpha channel for a picture.', usage: 'ai-image alpha <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--attempts <n>]' },
     { name: 'background', summary: 'Remove the background of a picture.', usage: 'ai-image background <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--attempts <n>]' },
     { name: 'compare', summary: 'Compare pictures: a sheet and a difference map.', usage: 'ai-image compare <file> <file> [--mode sheet|difference|both]' },
+    { name: 'draw', summary: 'Draw a picture locally: shapes and text, without a model.', usage: 'ai-image draw <drawing.json>' },
+    { name: 'filter', summary: 'The local filters of a picture: blur, sharpen, colours, grey.', usage: 'ai-image filter <file> --filter blur|sharpen|modulate|grayscale' },
     { name: 'info', summary: 'Tell what a picture is: format, frame, alpha, weight.', usage: 'ai-image info <file>' },
     { name: 'purpose', summary: 'Show the purpose map and the model each purpose resolves to.', usage: 'ai-image purpose [--list]' },
     { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>]' },
@@ -118,6 +120,12 @@ Generation options:
 
 Local options:
       --engine <name>   Raster engine: auto | sharp | canvas | magick | wasm.
+      --filter <name>  The local filter: blur | sharpen | modulate | grayscale.
+      --radius <n>     The radius of the blur or of the sharpen, in pixels.
+      --amount <n>     The amount of the sharpen.
+      --brightness <n> The brightness of the colours, 100 is the picture as it is.
+      --saturation <n> The saturation of the colours, 100 is the picture as it is.
+      --hue <n>        The hue of the colours, 100 is the picture as it is.
       --x <n> --y <n>  Corner of the crop.
       --width <n> --height <n>  Frame of the result.
       --max-side <n>    The longest side of the result.
@@ -199,6 +207,8 @@ Examples:
   ai-image background logo.png --out logo-cut.png
   ai-image background bishop.png --subject "chess bishop" --out bishop.png
   ai-image compare before.png after.png --mode both --labels
+  ai-image filter photo.png --filter blur --radius 3     a local filter, no model is paid
+  ai-image draw drawing.json                            shapes and text, drawn locally
   ai-image info photo.png --json
   ai-image purpose
   ai-image process "cut the background of logo.png" --batch

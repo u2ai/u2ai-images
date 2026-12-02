@@ -31,7 +31,8 @@
  * @depends @imagemagick/magick-wasm (optional)
  * @usedBy image/raster
  * @exports wasmAvailable, wasmDecode, wasmEncode, wasmScale, wasmMetadata, wasmTrim,
- *          wasmPaletteStats, wasmColorCount, wasmCompare, wasmVersion, wasmFormatOf
+ *          wasmPaletteStats, wasmColorCount, wasmCompare, wasmVersion, wasmFormatOf,
+ *          wasmBlur, wasmSharpen, wasmModulate, wasmGrayscale
  * @ai.tags imagemagick, wasm, image, raster
  * @ai.hint io
  */
@@ -392,6 +393,114 @@ export async function wasmCompare(reference, result) {
                 psnr: a.compare(b, ErrorMetric.PeakSignalToNoiseRatio),
             }))
         ));
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The blur of a picture: the radius in pixels.
+ *
+ * The blur is the first of the local edits of a picture that a model does not have to be
+ * paid for: it is a filter of the raster, and it is the same in every engine.
+ * @param {Uint8Array} bytes
+ * @param {number} radius the radius of the blur, in pixels
+ * @returns {Promise<Buffer|null>} the bytes of the blurred picture
+ * @exports
+ * @ai.hint io
+ */
+export async function wasmBlur(bytes, radius = 2) {
+    const module = await wasmLib();
+    if (!module) return null;
+    const name = sniffFormat(bytes);
+    if (!name) return null;
+    const magickFormat = module.MagickFormat?.[name];
+    try {
+        return await module.ImageMagick.read(bytes, magickFormat, (img) => {
+            img.blur(0, Math.max(0, Number(radius) || 0));
+            const out = img.write(magickFormat, (data) => data);
+            return Buffer.from(out);
+        });
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The sharpening of a picture: the radius and the amount.
+ * @param {Uint8Array} bytes
+ * @param {{ radius?: number, amount?: number }} [options]
+ * @returns {Promise<Buffer|null>} the bytes of the sharpened picture
+ * @exports
+ * @ai.hint io
+ */
+export async function wasmSharpen(bytes, { radius = 1, amount = 1 } = {}) {
+    const module = await wasmLib();
+    if (!module) return null;
+    const name = sniffFormat(bytes);
+    if (!name) return null;
+    const magickFormat = module.MagickFormat?.[name];
+    try {
+        return await module.ImageMagick.read(bytes, magickFormat, (img) => {
+            img.sharpen(Math.max(0, Number(radius) || 0), Math.max(0, Number(amount) || 0));
+            const out = img.write(magickFormat, (data) => data);
+            return Buffer.from(out);
+        });
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The change of the colours of a picture: the brightness, the saturation and the hue.
+ *
+ * The three are the numbers of the `modulate` of ImageMagick, and they are the same in
+ * every engine: 100 is the picture as it is.
+ * @param {Uint8Array} bytes
+ * @param {{ brightness?: number, saturation?: number, hue?: number }} [options]
+ * @returns {Promise<Buffer|null>} the bytes of the changed picture
+ * @exports
+ * @ai.hint io
+ */
+export async function wasmModulate(bytes, { brightness = 100, saturation = 100, hue = 100 } = {}) {
+    const module = await wasmLib();
+    if (!module) return null;
+    const name = sniffFormat(bytes);
+    if (!name) return null;
+    const magickFormat = module.MagickFormat?.[name];
+    const b = Number(brightness) || 100;
+    const s = Number(saturation) || 100;
+    const h = Number(hue) || 100;
+    try {
+        return await module.ImageMagick.read(bytes, magickFormat, (img) => {
+            img.modulate(b, s, h);
+            const out = img.write(magickFormat, (data) => data);
+            return Buffer.from(out);
+        });
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The picture without its colours: the grey of it.
+ * @param {Uint8Array} bytes
+ * @returns {Promise<Buffer|null>} the bytes of the grey picture
+ * @exports
+ * @ai.hint io
+ */
+export async function wasmGrayscale(bytes) {
+    const module = await wasmLib();
+    if (!module) return null;
+    const name = sniffFormat(bytes);
+    if (!name) return null;
+    const magickFormat = module.MagickFormat?.[name];
+    try {
+        return await module.ImageMagick.read(bytes, magickFormat, (img) => {
+            img.grayscale();
+            const out = img.write(magickFormat, (data) => data);
+            return Buffer.from(out);
+        });
     } catch {
         return null;
     }

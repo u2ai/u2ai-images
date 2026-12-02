@@ -223,6 +223,29 @@ const OWN_TOOL_SPECS = Object.freeze({
         required: ['input'],
         roles: [],
     },
+    filter_image: {
+        configKey: 'image_filter',
+        description: 'Apply a local filter to a picture: blur, sharpen, modulate the colours, or '
+            + 'turn it grey. These are the edits of a picture that no model is paid for — they are '
+            + 'filters of the raster, and they cost nothing.',
+        parameters: {
+            type: 'object',
+            properties: {
+                input: str('Path of the source picture.'),
+                output: str('Path of the written file. Empty = the source itself.'),
+                filter: str('The filter: blur | sharpen | modulate | grayscale.'),
+                radius: int('The radius of the blur or of the sharpen, in pixels.'),
+                amount: int('The amount of the sharpen.'),
+                brightness: int('The brightness of the colours, 100 is the picture as it is.'),
+                saturation: int('The saturation of the colours, 100 is the picture as it is.'),
+                hue: int('The hue of the colours, 100 is the picture as it is.'),
+            },
+            required: ['input', 'filter'],
+            additionalProperties: false,
+        },
+        required: ['input', 'filter'],
+        roles: [],
+    },
     compare_images: {
         configKey: 'image_compare',
         description: 'Compare pictures: a sheet of them side by side and a map of the difference.',

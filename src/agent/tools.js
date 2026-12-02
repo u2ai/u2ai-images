@@ -33,6 +33,7 @@ import {
     trimPicture,
 } from '../image/tools.js';
 import { applyGeneratedAlphaMask } from '../image/alpha.js';
+import { applyFilter } from '../image/filters.js';
 import { vectorizePicture } from '../image/vectorize.js';
 import { editSvgDocument, tidySvgAsset } from '../roles/svg-editor.js';
 import { drawSvgDocument } from '../roles/svg-drawer.js';
@@ -393,6 +394,34 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 model: result.model,
                 problems: result.problems,
             };
+        },
+
+        /**
+         * Apply a local filter to a picture: the edits that no model is paid for.
+         * @param {{ input: string, output?: string, filter: string, radius?: number|null,
+         *   amount?: number|null, brightness?: number|null, saturation?: number|null,
+         *   hue?: number|null }} args
+         * @returns {Promise<object>}
+         */
+        async filter_image(args = {}) {
+            const input = await abs(args.input);
+            const output = args.output ? await abs(args.output, { forWrite: true }) : input;
+            const result = await applyFilter({
+                input,
+                filter: args.filter,
+                cwd,
+                radius: args.radius ?? null,
+                amount: args.amount ?? null,
+                brightness: args.brightness ?? null,
+                saturation: args.saturation ?? null,
+                hue: args.hue ?? null,
+                engine,
+            });
+            if (!result.changed) {
+                return { file: rel(output), changed: false, reason: result.reason };
+            }
+            await writeFileAtomic(output, result.bytes);
+            return { file: rel(output), changed: true, filter: args.filter };
         },
 
         /**

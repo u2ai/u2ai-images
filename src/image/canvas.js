@@ -5,7 +5,7 @@
  *          adapter, for the installations where the sharp binary is not there.
  * @depends canvas (optional, native)
  * @usedBy image/raster
- * @exports canvasAvailable, canvasDecode, canvasEncode, canvasScale, canvasMetadata
+ * @exports canvasAvailable, canvasDecode, canvasEncode, canvasScale, canvasMetadata, canvasDraw
  * @ai.tags canvas, image, raster
  * @ai.hint io
  *
@@ -136,4 +136,98 @@ export async function canvasMetadata(bytes) {
     if (!canvas) return null;
     const image = await canvas.loadImage(bytes);
     return { width: image.width ?? 0, height: image.height ?? 0, format: '', hasAlpha: true };
+}
+
+/**
+ * Draw on a surface and read the pixels back.
+ *
+ * The canvas is a drawing surface: it is the way the house makes a decorative layer
+ * without a model — a ribbon, a frame, a separator, a caption. The shapes and the text
+ * are the plain ones of the 2D context, and the answer is a picture.
+ *
+ * The drawing is described in one object, so the caller does not have to know the API of
+ * the canvas: `{ width, height, background, shapes: [...] }`.
+ *
+ * @param {{ width: number, height: number, background?: string|null,
+ *   shapes?: Array<object> }} drawing
+ * @returns {Promise<{ png: Buffer, width: number, height: number }|null>}
+ * @exports
+ * @ai.hint io
+ */
+export async function canvasDraw(drawing = {}) {
+    const canvas = await canvasLib();
+    if (!canvas) return null;
+    const width = Math.max(1, Math.round(Number(drawing.width) || 1));
+    const height = Math.max(1, Math.round(Number(drawing.height) || 1));
+    const surface = canvas.createCanvas(width, height);
+    const ctx = surface.getContext('2d');
+
+    const background = drawing.background ?? null;
+    if (background) {
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, width, height);
+    }
+
+    for (const shape of Array.isArray(drawing.shapes) ? drawing.shapes : []) {
+        if (!shape || typeof shape !== 'object') continue;
+        const kind = String(shape.kind ?? '').trim().toLowerCase();
+        if (kind === 'rect') {
+            if (shape.fill) {
+                ctx.fillStyle = shape.fill;
+                ctx.fillRect(Number(shape.x) || 0, Number(shape.y) || 0, Number(shape.width) || 0, Number(shape.height) || 0);
+            }
+            if (shape.stroke) {
+                ctx.strokeStyle = shape.stroke;
+                ctx.lineWidth = Number(shape.lineWidth) || 1;
+                ctx.strokeRect(Number(shape.x) || 0, Number(shape.y) || 0, Number(shape.width) || 0, Number(shape.height) || 0);
+            }
+            continue;
+        }
+        if (kind === 'circle' || kind === 'ellipse') {
+            ctx.beginPath();
+            ctx.ellipse(
+                Number(shape.x) || 0,
+                Number(shape.y) || 0,
+                Math.max(0, Number(shape.rx ?? shape.width) || 0),
+                Math.max(0, Number(shape.ry ?? shape.height) || 0),
+                Number(shape.rotation) || 0,
+                0,
+                Math.PI * 2,
+            );
+            if (shape.fill) {
+                ctx.fillStyle = shape.fill;
+                ctx.fill();
+            }
+            if (shape.stroke) {
+                ctx.strokeStyle = shape.stroke;
+                ctx.lineWidth = Number(shape.lineWidth) || 1;
+                ctx.stroke();
+            }
+            continue;
+        }
+        if (kind === 'line') {
+            ctx.beginPath();
+            ctx.moveTo(Number(shape.x1) || 0, Number(shape.y1) || 0);
+            ctx.lineTo(Number(shape.x2) || 0, Number(shape.y2) || 0);
+            ctx.strokeStyle = shape.stroke ?? '#000000';
+            ctx.lineWidth = Number(shape.lineWidth) || 1;
+            ctx.stroke();
+            continue;
+        }
+        if (kind === 'text') {
+            ctx.fillStyle = shape.fill ?? '#000000';
+            ctx.font = shape.font ?? '16px sans-serif';
+            ctx.textAlign = shape.align ?? 'left';
+            ctx.textBaseline = shape.baseline ?? 'alphabetic';
+            const text = String(shape.text ?? '');
+            if (shape.maxWidth) {
+                ctx.fillText(text, Number(shape.x) || 0, Number(shape.y) || 0, Number(shape.maxWidth));
+            } else {
+                ctx.fillText(text, Number(shape.x) || 0, Number(shape.y) || 0);
+            }
+            continue;
+        }
+    }
+
+    return { png: surface.toBuffer('image/png'), width, height };
 }
