@@ -214,22 +214,10 @@ export const SVG_EDITOR_SCHEMA = object({
 /**
  * The answer of the namer of the tags: the words of an asset and what is in it.
  *
- * The tags are the words a person would use to find the asset later, so they are short,
- * plain and few: the model is asked for five of them, and a tag that names nothing is not
- * a tag.
+ * The schema lives in `assets/autotags` — with the module that asks for it — so the copy of
+ * the module in the other packages of the house carries its own schema with it.
  */
-export const ASSET_TAGS_SCHEMA = object({
-    tags: {
-        type: 'array',
-        description: 'The tags of the asset: short words, at most five of them.',
-        items: { type: 'string', maxLength: 40 },
-    },
-    description: {
-        type: 'string',
-        description: 'One sentence about the asset: what it shows and what it is for.',
-        maxLength: 240,
-    },
-});
+export { ASSET_TAGS_SCHEMA } from '../assets/autotags.js';
 
 /** Every schema of a role, by the name of the role. */
 export const ROLE_SCHEMAS = Object.freeze({
