@@ -79,6 +79,7 @@ export function parseArgv(argv) {
             store: { type: 'string' },
             description: { type: 'string' },
             limit: { type: 'string' },
+            'auto-tags': { type: 'boolean', default: false },
             json: { type: 'boolean', default: false },
             quiet: { type: 'boolean', default: false },
             headless: { type: 'boolean', default: false },
@@ -152,6 +153,7 @@ export function parseArgv(argv) {
         store: parsed.values.store ?? null,
         description: parsed.values.description ?? null,
         limit: parsed.values.limit ?? null,
+        autoTags: parsed.values['auto-tags'] === true,
         args: positionals,
         flags: {
             json: parsed.values.json === true,

@@ -30,8 +30,9 @@
 import path from 'node:path';
 import { openAssetsStore } from '../assets/store.js';
 import { mergeTags, tagListText } from '../assets/tags.js';
+import { autoTagsFor } from '../assets/autotags.js';
 import { defaultAssetsHome, assetsBlobsDir, assetsDbFile } from '../assets/paths.js';
-import { reportResult, usageError } from './common.js';
+import { createCommandClient, reportResult, usageError } from './common.js';
 
 /**
  * One line about an asset: the name, the kind, the frame and the tags.
@@ -80,14 +81,32 @@ export async function run(ctx) {
         if (action === 'add') {
             const file = options.positionals[1];
             if (!file) throw usageError('Give the file: `ai-image assets add picture.png --tags logo,sign`.');
+            // The tags of the model are added to the tags of the person, and only when the
+            // flag says so: a paid request that nobody asked for is a surprise.
+            const wanted = options.autoTags ?? config?.assets?.autoTags ?? false;
+            let named = { tags: mergeTags([], options.tags ?? []), description: '' };
+            if (wanted) {
+                const client = await createCommandClient({ config, env, renderer, options, cwd });
+                try {
+                    named = await autoTagsFor({
+                        client,
+                        config,
+                        file: path.resolve(cwd, file),
+                        tags: options.tags ?? [],
+                        cwd,
+                    });
+                } finally {
+                    client.close();
+                }
+            }
             const asset = await library.add({
                 file,
                 name: options.name ?? null,
                 kind: options.kind ?? null,
-                store: options.store ?? 'blob',
-                tags: options.tags ?? [],
+                store: options.store ?? config?.assets?.store ?? 'blob',
+                tags: named.tags,
                 collection: options.collection ?? null,
-                description: options.description ?? '',
+                description: named.description || options.description || '',
                 cwd,
             });
             return reportResult({ options, renderer }, {

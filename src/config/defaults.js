@@ -345,6 +345,8 @@ export const defaults = {
         vectorizer: {},
         /** The editor of a vector document: a text model that reads the SVG as code. */
         svgEditor: {},
+        /** The namer of the tags of an asset: a small model that looks at the picture. */
+        assetTagger: {},
     },
 };
 

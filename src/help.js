@@ -179,6 +179,11 @@ The library of the assets:
   only points at it. The removal marks the row and leaves the file on the disk: the path
   that is written in the code of a project does not break.
 
+  The tags of a new asset may be named by a model that looks at it: --auto-tags on the
+  command, or "assets": { "autoTags": true } in the configuration. The model is a small one
+  and it is paid for once — at the moment the asset goes into the library. The tags of the
+  person come first, and the model only adds to them.
+
 Examples:
   ai-image vectorize example.png --out example.svg
   ai-image svg edit example.svg "add a title and name the paths"

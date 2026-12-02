@@ -22,12 +22,17 @@
  *   the tool answers in three ways too, and the caller names the one it needs. The path is
  *   the cheapest, and it is the one a picture of the library usually takes.
  *
- * @depends node:path, node:fs/promises, assets/store, assets/tags
+ * @depends node:path, node:fs/promises, assets/store, assets/tags, assets/autotags
  * @usedBy agent/tools, agent/autotags
  * @exports assetTools, assetUsePayload
  * @ai.tags assets, tools
  * @ai.hint io
  */
+
+import path from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { openAssetsStore } from './store.js';
+import { autoTagsFor } from './autotags.js';
 
 /**
  * The ways the bytes of an asset are given.
@@ -134,6 +139,8 @@ export function assetTools({ cwd = process.cwd(), config = null, env = process.e
 
         /**
          * Put a file into the library.
+         *
+         * The tags of the model are added to the tags of the caller when the flag says so.
          * @param {{ file: string, name?: string|null, kind?: string|null, tags?: string[]|string,
          *   collection?: string|null, description?: string, store?: string }} args
          * @returns {Promise<object>}
@@ -141,14 +148,21 @@ export function assetTools({ cwd = process.cwd(), config = null, env = process.e
         async asset_add(args = {}) {
             const libraryNow = await open();
             try {
+                const named = await autoTagsFor({
+                    client: args.client ?? null,
+                    config,
+                    file: path.resolve(cwd, String(args.file ?? '')),
+                    tags: args.tags ?? [],
+                    cwd,
+                });
                 const asset = await libraryNow.add({
                     file: args.file,
                     name: args.name ?? null,
                     kind: args.kind ?? null,
                     store: args.store ?? config?.assets?.store ?? 'blob',
-                    tags: args.tags ?? [],
+                    tags: named.tags,
                     collection: args.collection ?? null,
-                    description: args.description ?? '',
+                    description: named.description || args.description || '',
                     cwd,
                 });
                 return {
