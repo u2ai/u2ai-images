@@ -55,8 +55,10 @@ stays the same (`--json` prints one json object per line on stdout).
 | `generate` | Generate a picture from a prompt. |
 | `edit` | Edit a picture with a prompt, with optional reference pictures. |
 | `vectorize` | Turn a raster into an SVG document. |
-| `svg` | Edit a vector document with a text model (`edit`), tidy it (`polish`) or name its problems (`inspect`). |
+| `svg` | Edit a vector document with a text model (`edit`), tidy it (`polish`), name its problems (`inspect`) or draw one from nothing (`draw`). |
 | `decorate` | Build a decorative layer: a CSS rule or an SVG file. |
+| `draw` | Draw a picture locally: shapes and text, without a model. |
+| `filter` | The local filters of a picture: blur, sharpen, colours, grey. |
 | `crop` | Crop a box out of a picture, or cut its padding off (`--trim`). |
 | `pad` | Extend the canvas to a frame without touching the picture. |
 | `fit` | Fit a picture into a frame (`contain`, `cover`, `fill`). |
@@ -66,6 +68,7 @@ stays the same (`--json` prints one json object per line on stdout).
 | `alpha` | Build a real alpha channel for a picture. |
 | `background` | Remove the background of a picture. |
 | `compare` | Compare pictures: a sheet and a difference map. |
+| `assets` | The library of the assets of the house: add a file, find one, take one out. |
 | `info` | Tell what a picture is: format, frame, alpha, weight. |
 | `purpose` | Show the purpose map and the model each purpose resolves to. |
 | `process` | Run the agentic pipeline over a task (plan → make → check → note). |
@@ -116,6 +119,64 @@ Without `--out`, a local command writes a derived file next to the source and ne
 it (`photo-fit-contain.png`, `photo-trim.png`, `photo-pad.png`, …). `alpha` and `background`
 copy the source to the derived PNG first, so the original stays untouched. `decorate` writes
 `styles/decor/<name>.css` or `assets/decor/<name>.svg`.
+
+## The library of the assets
+
+The library of the house is shared: every system of the house may put a file into it and take
+one out of it. So the graphics that are already made are not made again — the webdev finds a
+picture in the library instead of drawing it, and the images system puts what it made into
+the library for the next run.
+
+It lives in the home of the user, not in the project: `~/.ai-assets` (or `AI_ASSETS_HOME`).
+
+```bash
+# put a file into the library
+ai-image assets add logo.png --tags logo,sign --collection branding
+
+# find an asset by its words
+ai-image assets search "sign"
+
+# what an asset is and where its file is
+ai-image assets show logo
+
+# take one out: a path, a data URL, base64, or the bytes
+ai-image assets use logo --mode path
+
+# change the tags, take it out of the library, bring it back
+ai-image assets tag logo sign,dark
+ai-image assets rm logo
+ai-image assets restore logo
+
+# remove the file for good
+ai-image assets purge logo
+
+# where the library lives
+ai-image assets path
+```
+
+**Two kinds of files.** A file that goes into the library is copied into it: the bytes become
+a blob, stored by their hash (`blobs/<sha[0:2]>/<sha256>`), so two files with the same bytes
+are one file on the disk. With `--store external` the file stays where it is, and the library
+only points at it — the path and the hash of it are in the index.
+
+**The removal is soft.** `rm` marks the row and leaves the file on the disk: the path that is
+written in the code of a project does not break at midnight. `restore` brings the asset back,
+and only `purge` removes the file — and only when no other live asset points at the same
+bytes.
+
+**The tags.** The words of a person are written by hand, and a small model may name them
+too: `--auto-tags` on the command, or `"assets": { "autoTags": true }` in the config. The
+model sees the picture and answers with a few plain words. The tags of the person come first
+and the model only adds to them; a model that fails is not a failure of the run.
+
+**The tools of the library** are the tools of every system: `asset_search`, `asset_add` and
+`asset_use`. The bytes are given as a path, as a data URL, as base64 or as the bytes
+themselves, and the caller says which one it needs. A program of Code Mode reaches the same
+library through the facilities `assets.search`, `assets.add` and `assets.use`.
+
+The code of the library lives in `@u2ai/images` and is vendored into the other packages of the
+house, the way the house vendors `shared/tools.js` and `access/*` — the copies are the same
+file byte by byte.
 
 ## The vector graphics
 
@@ -182,6 +243,9 @@ ai-image svg polish logo.svg
 
 # the text model reads the document as code and changes it
 ai-image svg edit logo.svg "add a title and give the paths names"
+
+# a text model draws the document from nothing
+ai-image svg draw logo.svg "a fox badge in a circle of leaves" --width 512 --height 512
 ```
 
 The model of the editor is the text model of the run. It may be pinned:
@@ -189,6 +253,25 @@ The model of the editor is the text model of the run. It may be pinned:
 ```json
 { "roles": { "svgEditor": { "model": "openai/gpt-5.1", "effort": "medium" } } }
 ```
+
+### The drawer of the document
+
+The tracing draws the document with a **picture** model, and a picture model knows nothing
+about the code of a document: it flattens the gradients, it leaves the groups, it draws the
+letters without a size. So a document that is drawn from nothing goes to a **text** model —
+the document is code, and code is written by a text model:
+
+```bash
+ai-image svg draw logo.svg "a fox badge" --out logo.svg
+```
+
+The drawer writes the whole document — the paths, the letters, the frame and the viewBox —
+and the answer opens in a browser as it is: no raster inside, the names on the groups and the
+paths that carry meaning, and the letters with their size. A document that does not open is
+not written.
+
+An SVG that goes into a **picture** model is drawn locally, without a model: the raster
+models take the pixels, not the code of a document.
 
 ## The purpose system
 
@@ -254,6 +337,13 @@ through it) and the default picture model is `bytedance-seed/seedream-5-5`.
   "batch": {
     "enabled": false,
     "journalDir": ".ai-image/batch"
+  },
+  "assets": {
+    "enabled": true,
+    "home": null,
+    "autoTags": false,
+    "tagModel": null,
+    "store": "blob"
   }
 }
 ```
@@ -300,6 +390,10 @@ The home directory holds:
 | `AI_IMAGE_ALPHA_MODE` | The default alpha mode. |
 | `AI_IMAGE_RASTER_ENGINE`, `AI_IMAGE_MAGICK_PATH` | The local raster engine. |
 | `AI_IMAGE_TIMEOUT_MS`, `AI_IMAGE_RETRIES` | The limits of one request. |
+| `AI_ASSETS_HOME` | The home of the library of the assets (`~/.ai-assets` by default). |
+| `AI_ASSETS_AUTO_TAGS` | `1` names the tags of a new asset with the model. |
+| `AI_ASSETS_TAG_MODEL` | The model that names the tags. |
+| `AI_ASSETS_STORE` | Where the bytes of a new asset go: `blob` or `external`. |
 
 `AI_MODEL` and `AI_IMAGE_MODEL` keep the meaning they have in the monolith: the text model and
 the picture model.
@@ -551,6 +645,44 @@ ImageMagick. The engine can be pinned with `--engine auto|sharp|canvas|magick|wa
 Alpha modes: `auto` (native alpha → the model cuts the subject out → `contour` → `flat` →
 `key`), `mask` (the model cuts the subject out, nothing else), `contour`, `flat`, `key`,
 `off`. A forced mode runs only its own step.
+
+### The filters and the drawing
+
+The edits of a picture that **no model is paid for**: they are filters of the raster, and the
+same filter in every engine.
+
+```bash
+# the blur, the sharpen, the change of the colours, the grey
+ai-image filter photo.png --filter blur --radius 3
+ai-image filter photo.png --filter sharpen --radius 1 --amount 2
+ai-image filter photo.png --filter modulate --saturation 0 --brightness 110
+ai-image filter photo.png --filter grayscale
+```
+
+The numbers are the numbers of ImageMagick: 100 is the picture as it is. The difference of
+the engines is translated inside the adapter, so the same command gives the same picture on
+every machine.
+
+The drawing is local too: the shapes and the text of a decorative layer, described as data
+and drawn through node-canvas.
+
+```bash
+ai-image draw drawing.json
+```
+
+```json
+{
+  "width": 800,
+  "height": 60,
+  "background": "transparent",
+  "shapes": [
+    { "kind": "rect", "x": 0, "y": 0, "width": 800, "height": 60, "fill": "#2f6f4f" },
+    { "kind": "text", "x": 24, "y": 38, "text": "Welcome", "font": "600 28px sans-serif", "fill": "#ffffff" }
+  ]
+}
+```
+
+The shapes are `rect`, `circle`, `ellipse`, `line` and `text`.
 
 The frames of a request are made in three ways: `direct` (the frame as it is), `align` (the
 canvas is padded, the content keeps its scale and its position, and the padding is cut off
