@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ApiError, bodyStatus } from './errors.js';
+import { ApiError } from './errors.js';
 import { createHttp, readBody } from './http.js';
 import { setImageDiagnostics } from './diagnostics.js';
 import { diagnosticsDir } from '../config/paths.js';
@@ -52,8 +52,12 @@ import {
 import { imageModelProfile } from '../model/profiles.js';
 import { textModelProfile, snapEffort } from '../model/text.js';
 import { resolvePurposeModel } from '../model/purpose.js';
-import { fallbackChain, isModelLimited, isModelUnknown, isRouteUnsupported } from './fallback.js';
+import { fallbackChain, isModelUnknown, isRouteUnsupported } from './fallback.js';
 import { aggregateFailure, createBackendPool } from './rotation.js';
+import {
+    BATCH_WINDOW, batchEndpointFor, createBatcher,
+    fetchBatch, submitBatch,
+} from './batch.js';
 import {
     apimartBody,
     apimartModel,
@@ -62,10 +66,6 @@ import {
     isApimartHost,
     submitApimartTask,
 } from './apimart.js';
-import {
-    BATCH_ENDPOINT, BATCH_SUBMITTED, BATCH_WINDOW, batchEndpointFor, createBatcher,
-    fetchBatch, submitBatch,
-} from './batch.js';
 
 /** Statuses worth another try on the same backend. */
 const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
@@ -85,21 +85,41 @@ const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const textOf = (value) => (typeof value === 'string' ? value : '');
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** The edit guard for Seedream 5.5: limit edits to the requested scope and protect unrelated pixels. */
-const SEEDREAM_55_EDIT_GUARD = 'Editing constraints: make only the changes explicitly requested. Preserve every unmentioned object, fragment, edge, color, texture, position and opacity exactly as in the source, including its transparency. Do not erase, fade, remove, repaint or make transparent any unmentioned detail. If the request names something to remove, remove only that exact item and leave neighboring objects and details intact. Do not add anything outside the requested changes.';
-
 /**
- * Add a narrow edit contract for Seedream 5.5 without changing generation or other model prompts.
- * @param {{ model: string, purpose?: string|null, format?: string|null, prompt: string }} options
- * @returns {string}
+ * The edit contract of Seedream 5.5: the task, the boundary of the change, and the promise
+ * of what stays.
+ *
+ * The contract is the last thing the model reads, and it is what decides whether the edit is
+ * good: an edit is judged by what it did NOT change. So the rule names the untouched parts
+ * explicitly, and the rule of the seam — the new part has to continue the old one — is
+ * spelled out, because a model that redraws the whole picture instead of continuing it is
+ * the usual failure of this family.
+ *
+ * The first rule is the task itself, and it is above the others on purpose. A contract that
+ * starts with the preservation tells the model that the empty space of the picture is
+ * something to preserve — and a request to *complete* the picture then loses: the model
+ * keeps the empty corner instead of drawing it. The preservation is about the parts that
+ * carry something; the empty space belongs to the task.
  */
-function editPromptForModel({ model, purpose, format, prompt }) {
-    const isSeedream55 = /(?:^|\/)seedream[-_.]5[-_.]5(?:$|[-_.])/i.test(String(model ?? ''));
-    if (!isSeedream55 || purpose === 'remove_background' || String(format ?? '').toLowerCase() === 'svg') {
-        return String(prompt ?? '');
-    }
-    return `${String(prompt ?? '')}\n\n${SEEDREAM_55_EDIT_GUARD}`;
-}
+const SEEDREAM_55_EDIT_GUARD = [
+    'Editing contract:',
+    '1. Task first — do exactly what the task asks, and nothing else. Where the task asks for '
+    + 'more of the subject, draw it there — including into the empty space of the frame that the '
+    + 'task names. The empty space of the frame is not something to keep: it is something the '
+    + 'task may fill.',
+    '2. Seam — the new work continues the old one: the same material, the same grain, the same '
+    + 'color and lighting, the same perspective and the same angle. The boundary between the '
+    + 'old part and the new one must not be visible.',
+    '3. Subject — the subject keeps its proportions and fills the frame of the answer the way it '
+    + 'fills the frame of the source. Do not shrink the subject, do not zoom it out, do not '
+    + 'crop it and do not leave a margin of empty space around it.',
+    '4. Untouched — everything the task does not name stays exactly as it is: the objects, the '
+    + 'fragments, the details, the edges, the colors, the textures, the markings, the position, '
+    + 'the perspective and the transparency of the background around the subject. Do not erase, '
+    + 'fade, remove, repaint or clean up anything of that. Do not add objects, shadows, '
+    + 'reflections, text or decorations that were not asked for. If the task names something to '
+    + 'remove, remove only that exact item and leave its neighbours intact.',
+].join('\n');
 
 /**
  * The quality tier of a picture request.
@@ -206,24 +226,6 @@ export function resolveBackends(config, { kind = 'text', model = null, env = pro
         : config?.backends;
     const entries = Array.isArray(general) ? general : [];
 
-    // The protocol of an address is remembered by the house: the same host in the picture
-    // pool speaks the protocol of the provider, and the text pool inherits that knowledge.
-    // The picture pool is read first: it is the one that names the protocol.
-    const protocols = new Map();
-    for (const pool of [config?.imagesBackends, config?.backends]) {
-        for (const item of Array.isArray(pool) ? pool : []) {
-            if (!isRecord(item)) continue;
-            const address = textOf(item.baseURL ?? item.baseUrl).trim().replace(/\/+$/, '');
-            if (!address) continue;
-            const protocol = textOf(item.protocol).trim().toLowerCase();
-            if (protocol) {
-                protocols.set(address, protocol);
-            } else if (!protocols.has(address) && isApimartHost(address)) {
-                protocols.set(address, 'apimart');
-            }
-        }
-    }
-
     const chain = [];
     for (const entry of entries) {
         if (!isRecord(entry)) continue;
@@ -235,11 +237,6 @@ export function resolveBackends(config, { kind = 'text', model = null, env = pro
             headers: normalizeHeaders(entry.headers),
             body: isRecord(entry.body) ? { ...entry.body } : {},
             supports: isRecord(entry.supports) ? { ...entry.supports } : {},
-            // The protocol of the host: `openai` (the default) or `apimart` — a provider with
-            // its own way of answering. The house cannot guess it from the address alone.
-            protocol: textOf(entry.protocol).trim().toLowerCase()
-                || protocols.get(baseURL.replace(/\/+$/, ''))
-                || null,
         });
     }
     if (chain.some((item) => item.apiKey)) return chain.filter((item) => item.apiKey);
@@ -256,9 +253,6 @@ export function resolveBackends(config, { kind = 'text', model = null, env = pro
         headers: {},
         body: {},
         supports: {},
-        // The protocol of the primary host is known as well: the address may speak the
-        // protocol of a provider that answers a question of its own.
-        protocol: protocols.get(baseURL.replace(/\/+$/, '')) ?? null,
     }, ...chain.filter((item) => item.baseURL !== baseURL)];
 }
 
@@ -285,10 +279,6 @@ export function embeddedRefusal(answer, kind = 'text') {
  *
  * Some gateways answer 200 with an `error` object instead of a picture; the refusal has to be
  * read before the answer is treated as a picture.
- *
- * The status of the refusal comes from the body as well: a gateway that hides a `402` in the
- * `code` of the error object means it the same way as a `402` on the status line — and the run
- * has to see it, or a host without money looks like a host that answered.
  * @param {object} result
  * @returns {ApiError|null}
  * @ai.hint pure
@@ -300,10 +290,9 @@ export function imageErrorFromResult(result) {
         ? result.error
         : (typeof payload.message === 'string' ? payload.message : 'The gateway returned an error answer.');
     const sizeError = /\b(?:invalid\s+size|minimum\s+(?:pixel|image)\s+budget|below the current minimum pixel budget)\b/i.test(message);
-    const status = bodyStatus(result);
     return new ApiError(`Images API: ${message}`, {
         code: sizeError ? 'IMAGE_SIZE_ERROR' : 'HTTP_ERROR',
-        status: Number.isInteger(status) ? status : (Number.isInteger(payload.status) ? payload.status : null),
+        status: Number.isInteger(payload.status) ? payload.status : null,
         apiCode: payload.code ?? null,
         apiType: payload.type ?? null,
         param: payload.param ?? null,
@@ -330,6 +319,24 @@ export function alignToGrid(frame, model) {
     if (Math.max(width, height) > profile.maxEdge) return null;
     if (Math.max(width, height) / Math.min(width, height) > profile.maxRatio) return null;
     return { width, height };
+}
+
+/**
+ * Add a narrow edit contract for Seedream 5.5 without changing generation or other model prompts.
+ * @param {{ model: string, purpose?: string|null, format?: string|null, prompt: string,
+ *   preserve?: string[] }} options
+ * @returns {string}
+ */
+function editPromptForModel({ model, purpose, format, prompt, preserve = [] }) {
+    const isSeedream55 = /(?:^|\/)seedream[-_.]5[-_.]5(?:$|[-_.])/i.test(String(model ?? ''));
+    if (!isSeedream55 || purpose === 'remove_background' || String(format ?? '').toLowerCase() === 'svg') {
+        return String(prompt ?? '');
+    }
+    const keep = (Array.isArray(preserve) ? preserve : [])
+        .map((item) => String(item ?? '').trim())
+        .filter(Boolean);
+    const list = keep.length ? `Keep exactly as they are: ${keep.join('; ')}.` : '';
+    return `${String(prompt ?? '')}\n\n${list ? `${list}\n\n` : ''}${SEEDREAM_55_EDIT_GUARD}`;
 }
 
 /**
@@ -653,15 +660,6 @@ export async function createClient({ config, env = process.env, signal = null, o
         const pool = poolFor(kind);
         const routeName = route ?? supports ?? null;
         let chain = pool.candidates({ model, route: routeName });
-        // A host of another protocol is not asked the OpenAI-shaped question: it answers a
-        // question of its own, and the refusal would say nothing about the model.
-        if (kind === 'images') {
-            const foreign = chain.filter((backend) => isApimartEntry(backend));
-            for (const backend of foreign) {
-                announce({ type: 'request.skip', backend: backend.baseURL, reason: 'another protocol' });
-            }
-            chain = chain.filter((backend) => !isApimartEntry(backend));
-        }
         if (supports) {
             const skipped = chain.filter((backend) => backend.supports?.[supports] === false);
             for (const backend of skipped) {
@@ -996,38 +994,21 @@ export async function createClient({ config, env = process.env, signal = null, o
      * The alternative to the alignment path: a model that answers with a bigger frame than the
      * request named is scaled down to it, with the aspect ratio kept. A payload that is already
      * at or under the target is left alone.
-     *
-     * `fit` says how the picture takes the frame:
-     *
-     *   - `cover`   — the frame is filled and the overflow is cut away;
-     *   - `contain` — the whole picture is inside the frame and the rest stays empty;
-     *   - `fill`    — the picture is scaled to the frame exactly, both sides.
-     *
-     * `fill` is the one a provider of another protocol needs: the answer has to take the
-     * frame of the source exactly, with no empty margins and nothing cut away. The
-     * proportions may move a little — the frame of the source is the law.
      * @param {string[]} payloads
      * @param {string|null|undefined} target
      * @param {object|null} adapter
-     * @param {'cover'|'contain'|'fill'} [fit]
      * @returns {Promise<string[]>}
      * @ai.hint io
      */
-    async function fitPayloads(payloads, target, adapter, fit = 'cover') {
+    async function fitPayloads(payloads, target, adapter) {
         const frame = parseImageSize(String(target ?? '').trim());
         if (!frame || !adapter?.fitToFrame) return payloads;
         const out = [];
         for (const payload of payloads) {
             const bytes = Buffer.from(payload, 'base64');
             const got = readImageSizeSafe(bytes);
-            const exact = got && got.width === frame.width && got.height === frame.height;
-            if (exact) { out.push(payload); continue; }
-            // `fill` is exact in both directions: the picture takes the frame whatever it is.
-            if (fit !== 'fill' && got && got.width <= frame.width && got.height <= frame.height) {
-                out.push(payload);
-                continue;
-            }
-            const resized = await adapter.fitToFrame({ bytes, width: frame.width, height: frame.height, fit }).catch(() => null);
+            if (!got || (got.width <= frame.width && got.height <= frame.height)) { out.push(payload); continue; }
+            const resized = await adapter.fitToFrame({ bytes, width: frame.width, height: frame.height, fit: 'cover' }).catch(() => null);
             out.push(resized ? resized.toString('base64') : payload);
         }
         return out;
@@ -1120,16 +1101,6 @@ export async function createClient({ config, env = process.env, signal = null, o
             tools: [imageGenerationTool({ format, size, background })],
             toolChoice: { type: 'image_generation' },
         });
-        // A host of another protocol does not serve the Responses route: it answers a
-        // question of its own, and the refusal would say nothing about the model.
-        const foreign = poolFor('text').all().filter((backend) => isApimartEntry(backend));
-        if (foreign.length) {
-            announce({ type: 'transport.fallback', reason: 'the host of another protocol cannot serve this route' });
-            throw new ApiError('No host of the Responses route can serve this picture.', {
-                code: 'NO_BACKEND',
-                details: { skipped: foreign.map((backend) => backend.baseURL) },
-            });
-        }
         announce({ type: 'transport.fallback', reason: 'the host has no images route; the request goes to the Responses API' });
         return await call('responses', {
             method: 'POST', body, kind: 'text', model, signal: callSignal,
@@ -1150,9 +1121,8 @@ export async function createClient({ config, env = process.env, signal = null, o
             seed, compression, frameCount, frameDurationMs, mask,
         });
         // A host that was asked before and did not serve the route is not asked again: the
-        // request goes to the Responses API right away. The hosts of another protocol are
-        // not asked at all — they answer a question of their own.
-        const imageHosts = openAiImageHosts({ model });
+        // request goes to the Responses API right away.
+        const imageHosts = poolFor('images').candidates({ model, route: 'images' });
         if (imageHosts.length) {
             try {
                 const result = await call('images/generations', {
@@ -1186,7 +1156,7 @@ export async function createClient({ config, env = process.env, signal = null, o
                 ...(mask ? [{ ...mask, field: 'mask' }] : []),
             ],
         });
-        const imageHosts = openAiImageHosts({ model });
+        const imageHosts = poolFor('images').candidates({ model, route: 'images' });
         if (imageHosts.length) {
             try {
                 const result = await call('images/edits', {
@@ -1208,196 +1178,6 @@ export async function createClient({ config, env = process.env, signal = null, o
             background: fields.background ?? null, references, signal: callSignal,
         });
         return { payloads: await payloadList(answer, { route: 'responses', model, signal: callSignal }), route: 'responses', raw: answer };
-    }
-
-    /**
-     * The hosts of APIMart: the ones of the picture pool that speak its protocol.
-     *
-     * APIMart is a different provider, not another route of the same one: it has its own
-     * protocol (a task instead of an answer), so it lives in its own pool and is asked only
-     * when the OpenAI-shaped hosts cannot serve the model.
-     *
-     * The pool of the host is not asked about the model here: the model is the very one that
-     * the OpenAI-shaped hosts have refused, and the memory of the pool is about them.
-     * @returns {Array<object>}
-     */
-    function apimartHosts() {
-        const hosts = [];
-        const seen = new Set();
-        for (const entry of poolFor('images').all()) {
-            if (!isApimartEntry(entry)) continue;
-            const key = String(entry.baseURL).replace(/\/+$/, '');
-            if (seen.has(key)) continue;
-            seen.add(key);
-            hosts.push(entry);
-        }
-        return hosts;
-    }
-
-    /**
-     * The hosts of the picture pool that speak the OpenAI-shaped protocol.
-     *
-     * The hosts of another kind are left out: a provider with its own protocol answers
-     * another way, and a request sent to it the OpenAI way would be refused for a reason
-     * that has nothing to do with the model.
-     * @param {{ model?: string|null }} [options]
-     * @returns {Array<object>}
-     */
-    function openAiImageHosts({ model = null } = {}) {
-        return poolFor('images')
-            .candidates({ model, route: 'images' })
-            .filter((host) => !isApimartEntry(host));
-    }
-
-    /**
-     * The generation of a picture through APIMart.
-     *
-     * The provider is asked with the same model and the same prompt; the route is used only
-     * when the OpenAI-shaped hosts cannot serve the model.
-     *
-     * The route also answers when APIMart is the only host of the run — the operator named it
-     * with `--base-url`, and there is no OpenAI-shaped host to ask at all. In that case the
-     * OpenAI-shaped route would fall through to the Responses API, and the provider would
-     * refuse a question of its own there.
-     * @param {{ model: string, prompt: string, size?: string|null, resolution?: string|null,
-     *   background?: string|null, format?: string|null, vector?: boolean, signal?: AbortSignal|null }} params
-     * @returns {Promise<{ payloads: string[], route: string, raw: object }|null>}
-     * @ai.hint io
-     */
-    async function generateViaApimart({ model, prompt, size, resolution, background, format,
-        vector = false, signal: callSignal = null }) {
-        if (vector) return null;
-        const hosts = apimartHosts().filter((host) => host.apiKey && apimartModel(model));
-        if (!hosts.length) return null;
-        let lastError = null;
-        for (const backend of hosts) {
-            try {
-                return await apimartOnce({
-                    model, prompt, images: [], size, resolution, frame: null, background,
-                    outputFormat: format === 'jpeg' ? 'jpeg' : 'png', backend, signal: callSignal,
-                });
-            } catch (error) {
-                lastError = error;
-                announce({ type: 'request.error', backend: backend.baseURL, error: error?.message ?? String(error) });
-            }
-        }
-        if (lastError) throw lastError;
-        return null;
-    }
-
-    /**
-     * The edit of a picture through APIMart.
-     *
-     * The provider serves the source as a reference: the picture travels as a data URI, and
-     * the model is asked to change it. The route is used only when the OpenAI-shaped hosts
-     * cannot serve the model — and it answers null when there is nothing to ask.
-     *
-     * Two things are different here from the OpenAI-shaped route. The source travels as it is
-     * — the canvas of the OpenAI route is padded up to the floor of the model, and that
-     * padding is an artifact of that route, not of the picture. And the prompt is the prompt
-     * of the caller: the words about the padding would confuse a provider that never saw
-     * a padded canvas.
-     * @param {{ model: string, prompt: string, files: object[], size?: string|null,
-     *   resolution?: string|null, background?: string|null, format?: string|null,
-     *   vector?: boolean, signal?: AbortSignal|null }} params
-     * @returns {Promise<{ payloads: string[], route: string, raw: object }|null>}
-     * @ai.hint io
-     */
-    async function editViaApimart({ model, prompt, files, size, resolution, background, format,
-        vector = false, signal: callSignal = null }) {
-        if (vector) return null;
-        const hosts = apimartHosts().filter((host) => host.apiKey && apimartModel(model));
-        if (!hosts.length) return null;
-        const images = files.map((file) => `data:${file.mime || 'image/png'};base64,${Buffer.from(file.bytes).toString('base64')}`);
-        let lastError = null;
-        for (const backend of hosts) {
-            try {
-                const frame = files[0]?.bytes ? readImageSizeSafe(Buffer.from(files[0].bytes)) : null;
-                const answer = await apimartOnce({
-                    model, prompt, images, size: null, resolution, frame, background,
-                    outputFormat: format === 'jpeg' ? 'jpeg' : 'png', backend, signal: callSignal,
-                });
-                // The provider answers in the frame of its own; the caller expects the frame of
-                // the source. The provider was asked for the shape of the source, so the two
-                // agree in the proportions and the answer is scaled to the frame of the source.
-                const adapter = await rasterAdapter();
-                const target = frame ? `${frame.width}x${frame.height}` : null;
-                const payloads = target
-                    ? await fitPayloads(answer.payloads, target, adapter, 'fill')
-                    : answer.payloads;
-                return { ...answer, payloads };
-            } catch (error) {
-                lastError = error;
-                announce({ type: 'request.error', backend: backend.baseURL, error: error?.message ?? String(error) });
-            }
-        }
-        if (lastError) throw lastError;
-        return null;
-    }
-
-    /**
-     * One request of a picture to APIMart: the task is submitted, polled and answered with the
-     * bytes of the pictures it produced.
-     * @param {{ model: string, prompt: string, images: string[], size?: string|null,
-     *   resolution?: string|null, frame?: {width:number,height:number}|null,
-     *   background?: string|null, outputFormat?: string|null, backend: object, signal?: AbortSignal|null }} params
-     * @returns {Promise<{ payloads: string[], route: string, raw: object }>}
-     * @ai.hint io
-     */
-    async function apimartOnce({ model, prompt, images, size, resolution, frame, background, outputFormat,
-        backend, signal: callSignal }) {
-        const name = apimartModel(model);
-        if (!name) {
-            throw new ApiError(`APIMart does not serve the model ${model}.`, { code: 'APIMART_NO_MODEL' });
-        }
-        const body = apimartBody({
-            model: name,
-            prompt,
-            images,
-            size,
-            resolution,
-            frame,
-            background,
-            outputFormat,
-        });
-        const request = async (params) => await transport.request(params);
-        const submitted = await submitApimartTask({
-            request,
-            baseURL: backend.baseURL,
-            apiKey: backend.apiKey ?? '',
-            body,
-            signal: callSignal,
-        });
-        announce({ type: 'request.task', backend: backend.baseURL, task: submitted.taskId, model });
-        const finished = await awaitApimartTask({
-            request,
-            baseURL: backend.baseURL,
-            apiKey: backend.apiKey ?? '',
-            taskId: submitted.taskId,
-            signal: callSignal,
-            onPoll: (info) => announce({ type: 'task.progress', ...info }),
-        });
-        if (finished.status === 'failed') {
-            const message = finished.error?.message ?? finished.error?.reason ?? 'the task failed';
-            throw new ApiError(`APIMart: ${message}`, {
-                code: 'APIMART_TASK_FAILED',
-                status: 502,
-                details: { taskId: submitted.taskId, reason: finished.error?.reason ?? null },
-            });
-        }
-        if (!finished.urls.length) {
-            throw new ApiError(`APIMart: the task ${submitted.taskId} carries no picture.`, {
-                code: 'INVALID_RESPONSE',
-                details: { taskId: submitted.taskId },
-            });
-        }
-        // The pictures of APIMart live at their addresses for a day: they are taken down now.
-        const payloads = [];
-        for (const link of finished.urls) {
-            const bytes = await fetchImageBytes(link, callSignal);
-            payloads.push(bytes.toString('base64'));
-        }
-        return { payloads, route: 'apimart', raw: finished.raw };
     }
 
     /**
@@ -1596,11 +1376,6 @@ export async function createClient({ config, env = process.env, signal = null, o
                 let answeredBy = usedModel;
                 let route = 'images/generations';
                 let raw = null;
-                // The host of another protocol may be the only host of the run: the operator
-                // named it with `--base-url`. Then the OpenAI-shaped route has nobody to ask,
-                // and the provider is asked in its own way from the start.
-                const onlyForeign = openAiImageHosts({ model: usedModel }).length === 0
-                    && apimartHosts().length > 0;
                 for (let chunk = 0; chunk < calls; chunk++) {
                     const chunkCount = Math.min(perCall, wanted - collected.length);
                     let answered = false;
@@ -1608,20 +1383,6 @@ export async function createClient({ config, env = process.env, signal = null, o
                         for (let index = 0; ; index++) {
                             const requestedSize = index < attempts.length ? attempts[index] : size;
                             try {
-                                if (onlyForeign) {
-                                    const rescued = await generateViaApimart({
-                                        model: candidate, prompt, size, resolution, background, format, vector,
-                                        signal: callSignal,
-                                    });
-                                    if (rescued) {
-                                        collected.push(...rescued.payloads);
-                                        answeredBy = candidate;
-                                        route = rescued.route;
-                                        raw = rescued.raw;
-                                        answered = true;
-                                        break;
-                                    }
-                                }
                                 const answer = await generateOnce({
                                     model: candidate, prompt, size: requestedSize, quality: level, n: chunkCount, format,
                                     background, references: generationReferences, resolution, seed, compression, frameCount, frameDurationMs,
@@ -1644,43 +1405,10 @@ export async function createClient({ config, env = process.env, signal = null, o
                                 if (isImageSizeError(error) && index < attempts.length - 1) continue;
                                 // Another model is asked only when the host does not know this one.
                                 if (isModelUnknown(error)) break;
-                                // A host that has capped this model for the day is asked no more
-                                // for it. The second door opens right here: a provider of another
-                                // kind may serve the very same model.
-                                if (isModelLimited(error)) {
-                                    const rescued = await generateViaApimart({
-                                        model: candidate, prompt, size, resolution, background, format, vector,
-                                        signal: callSignal,
-                                    });
-                                    if (rescued) {
-                                        collected.push(...rescued.payloads);
-                                        answeredBy = candidate;
-                                        route = rescued.route;
-                                        raw = rescued.raw;
-                                        answered = true;
-                                        break;
-                                    }
-                                    break;
-                                }
                                 throw error;
                             }
                         }
                         if (answered) break;
-                    }
-                    if (!answered) {
-                        // Every OpenAI-shaped host has refused. A provider of another kind may
-                        // still serve the model — APIMart is asked with the same model.
-                        const rescued = await generateViaApimart({
-                            model: usedModel, prompt, size, resolution, background, format, vector,
-                            signal: callSignal,
-                        });
-                        if (rescued) {
-                            collected.push(...rescued.payloads);
-                            answeredBy = usedModel;
-                            route = rescued.route;
-                            raw = rescued.raw;
-                            answered = true;
-                        }
                     }
                     if (!answered) {
                         throw lastError ?? new ApiError('No model answered the request.', { code: 'NO_MODEL' });
@@ -1831,41 +1559,9 @@ export async function createClient({ config, env = process.env, signal = null, o
                 }
                 let lastError = null;
                 for (const candidate of chain) {
-                    // The host of another protocol may be the only host of the run: the
-                    // operator named it with `--base-url`. Then the OpenAI-shaped route has
-                    // nobody to ask, and the provider is asked in its own way from the start.
-                    const onlyForeign = openAiImageHosts({ model: candidate }).length === 0
-                        && apimartHosts().length > 0;
                     for (let index = 0; ; index++) {
                         const attemptSize = index < attempts.length ? attempts[index] : frame;
                         try {
-                            if (onlyForeign) {
-                                const rescued = await editViaApimart({
-                                    model: candidate,
-                                    prompt: editPromptForModel({ model: candidate, purpose, format, prompt }),
-                                    files,
-                                    size: null,
-                                    resolution,
-                                    background,
-                                    format,
-                                    vector,
-                                    signal: callSignal,
-                                });
-                                if (rescued) {
-                                    if (hash) await journal.writeJson(hash, rescued.payloads);
-                                    return {
-                                        images: rescued.payloads.map((payload) => {
-                                            const bytes = Buffer.from(payload, 'base64');
-                                            return { bytes, mime: sniffImage(bytes).mime };
-                                        }),
-                                        payloads: rescued.payloads,
-                                        model: candidate,
-                                        route: rescued.route,
-                                        raw: rescued.raw,
-                                        padding,
-                                    };
-                                }
-                            }
                             const fields = buildEditFields({
                                 model: candidate, prompt: text, size: attemptSize, format, background,
                                 quality: level, n, resolution, vector, sizeHint: sizeHintMode,
@@ -1898,71 +1594,9 @@ export async function createClient({ config, env = process.env, signal = null, o
                             lastError = error;
                             if (isImageSizeError(error) && index < attempts.length - 1) continue;
                             if (isModelUnknown(error)) break;
-                            // A host that has capped this model for the day is asked no more
-                            // for it. The second door opens right here: a provider of another
-                            // kind may serve the very same model, so the run goes on at once
-                            // instead of trying every other host of the chain first.
-                            if (isModelLimited(error)) {
-                                const rescued = await editViaApimart({
-                                    model: candidate,
-                                    prompt: editPromptForModel({ model: candidate, purpose, format, prompt }),
-                                    files,
-                                    size: null,
-                                    resolution,
-                                    background,
-                                    format,
-                                    vector,
-                                    signal: callSignal,
-                                });
-                                if (rescued) {
-                                    if (hash) await journal.writeJson(hash, rescued.payloads);
-                                    return {
-                                        images: rescued.payloads.map((payload) => {
-                                            const bytes = Buffer.from(payload, 'base64');
-                                            return { bytes, mime: sniffImage(bytes).mime };
-                                        }),
-                                        payloads: rescued.payloads,
-                                        model: candidate,
-                                        route: rescued.route,
-                                        raw: rescued.raw,
-                                        padding,
-                                    };
-                                }
-                                break;
-                            }
                             throw error;
                         }
                     }
-                }
-                // Every host has refused the model. The second door may still serve it: a
-                // provider of another kind is asked with the same model and the same source.
-                // The source is the original one: the padding of the OpenAI route is an
-                // artifact of that route, and the words about it would only confuse a
-                // provider that never saw a padded canvas.
-                const rescued = await editViaApimart({
-                    model: usedModel,
-                    prompt: editPromptForModel({ model: usedModel, purpose, format, prompt }),
-                    files,
-                    size: null,
-                    resolution,
-                    background,
-                    format,
-                    vector,
-                    signal: callSignal,
-                });
-                if (rescued) {
-                    if (hash) await journal.writeJson(hash, rescued.payloads);
-                    return {
-                        images: rescued.payloads.map((payload) => {
-                            const bytes = Buffer.from(payload, 'base64');
-                            return { bytes, mime: sniffImage(bytes).mime };
-                        }),
-                        payloads: rescued.payloads,
-                        model: usedModel,
-                        route: rescued.route,
-                        raw: rescued.raw,
-                        padding,
-                    };
                 }
                 throw lastError ?? new ApiError('No model answered the request.', { code: 'NO_MODEL' });
             },
