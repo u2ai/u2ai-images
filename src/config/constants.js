@@ -60,6 +60,10 @@ export const ENUMS = Object.freeze({
     fitModes: Object.freeze(['contain', 'cover', 'fill']),
     /** Backend entries may declare which API routes the host serves. */
     backendRoutes: Object.freeze(['responses', 'chat', 'images', 'batch']),
+    /** The kinds of the assets of the library. */
+    assetKinds: Object.freeze(['image', 'svg', 'video', 'model3d', 'font', 'icon', 'audio']),
+    /** Where the bytes of an asset live: in the library, or in a file of somebody else. */
+    assetStores: Object.freeze(['blob', 'external']),
 });
 
 /** Role names that always exist; user roles are validated against the schema only. */
