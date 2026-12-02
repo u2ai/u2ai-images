@@ -88,7 +88,8 @@ test('the index counts the tags and forgets the ones that are not in use', () =>
 test('the tags of an asset are one text and the words are the stems', () => {
     assert.equal(tagsToText(['Logo', ' brand ']), 'logo,brand');
     assert.equal(tagsToText('a, b'), 'a,b');
-    assert.match(ftsQuery('логотип'), /"логот"/);
+    assert.match(ftsQuery('логотип'), /"логотип"/);
+    assert.match(ftsQuery('логотип'), /"логоти"/);
     assert.match(ftsQuery('знаки'), /"знак"/);
     assert.equal(ftsQuery('   '), '');
 });

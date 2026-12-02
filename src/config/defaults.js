@@ -141,6 +141,12 @@ export const defaults = {
         image_view: true,
         /** Write a program and run it in a sandbox, instead of calling the tools one by one. */
         code_mode: true,
+        /** Find an asset in the library of the house. */
+        asset_search: true,
+        /** Put a file into the library of the house. */
+        asset_add: true,
+        /** Take an asset out of the library of the house. */
+        asset_use: true,
         /** The tools of the house: read a file, list a directory, search. */
         read: true,
         write: true,

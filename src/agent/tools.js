@@ -43,6 +43,7 @@ import { writeFileAtomic } from '../shared/house.js';
 import { toolSpecs } from './tool-specs.js';
 import { createCodeModeRunner } from './code-mode.js';
 import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
+import { assetTools } from '../assets/tools.js';
 
 export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
 
@@ -56,6 +57,10 @@ export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
 export function createImageTools({ client, config = null, cwd = process.cwd(), signal = null }) {
     const engine = config?.image?.rasterEngine ?? 'auto';
     const maxBytes = config?.limits?.maxImageBytes ?? null;
+
+    // The tools of the library: they are the tools of every system of the house, and they
+    // answer from the one library that everybody shares.
+    const library = assetTools({ cwd, config, env: process.env });
 
     /**
      * The path of a file of the model: inside the working directory, and nowhere else.
@@ -100,6 +105,34 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
      * @type {Record<string, (args: object) => Promise<object>>}
      */
     const tools = {
+        /**
+         * Find an asset in the library of the house.
+         * @param {{ query: string, kind?: string|null, limit?: number }} args
+         * @returns {Promise<object>}
+         */
+        async asset_search(args = {}) {
+            return await library.asset_search(args ?? {});
+        },
+
+        /**
+         * Put a file into the library of the house.
+         * @param {{ file: string, name?: string|null, kind?: string|null, tags?: string[]|string,
+         *   collection?: string|null, description?: string }} args
+         * @returns {Promise<object>}
+         */
+        async asset_add(args = {}) {
+            return await library.asset_add(args ?? {});
+        },
+
+        /**
+         * Take an asset out of the library of the house.
+         * @param {{ name: string, mode?: string }} args
+         * @returns {Promise<object>}
+         */
+        async asset_use(args = {}) {
+            return await library.asset_use(args ?? {});
+        },
+
         /**
          * Make a picture from a prompt.
          * @param {{ prompt: string, output?: string, model?: string|null, size?: string|null,
@@ -516,6 +549,9 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 // without going through the tool, and take the bytes itself.
                 facilities: {
                     ...access,
+                    'assets.search': async (params = {}) => await library.asset_search(params ?? {}),
+                    'assets.add': async (params = {}) => await library.asset_add(params ?? {}),
+                    'assets.use': async (params = {}) => await library.asset_use(params ?? {}),
                     'images.generate': async (params = {}) => {
                         const answer = await client.images.generate({
                             model: params.model ?? config?.imageModel ?? null,
@@ -572,6 +608,30 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                             prompt: 'What the picture must become.',
                             size: 'The size of the picture.',
                             format: 'The format of the picture: png, jpeg or webp.',
+                        },
+                    },
+                    'assets.search': {
+                        summary: 'Find an asset in the library of the house.',
+                        arguments: {
+                            query: 'The words of the search.',
+                            kind: 'The kind of the asset. Empty = every kind.',
+                            limit: 'How many assets to name.',
+                        },
+                    },
+                    'assets.add': {
+                        summary: 'Put a file into the library of the house.',
+                        arguments: {
+                            file: 'The path of the file.',
+                            name: 'The name of the asset. Empty = the name of the file.',
+                            tags: 'The tags of the asset, separated by commas.',
+                            description: 'One sentence about the asset.',
+                        },
+                    },
+                    'assets.use': {
+                        summary: 'Take an asset out of the library of the house.',
+                        arguments: {
+                            name: 'The name of the asset.',
+                            mode: 'How the bytes are given: path | url | base64 | bytes.',
                         },
                     },
                 },

@@ -269,6 +269,66 @@ const OWN_TOOL_SPECS = Object.freeze({
         required: ['code'],
         roles: [],
     },
+    asset_search: {
+        configKey: 'asset_search',
+        description: 'Find an asset in the library of the house: the pictures, the vectors, the icons '
+            + 'and the fonts that are already there. The library is shared, and it is the reason a '
+            + 'picture is not drawn twice: ask it before you draw. The answer is a list of the assets '
+            + 'with their tags, their frame and the path of the file of each — the path is what the '
+            + 'page links to.',
+        parameters: {
+            type: 'object',
+            properties: {
+                query: str('The words of the search: the subject of the picture, or a tag.'),
+                kind: str('The kind of the asset: image | svg | video | model3d | font | icon | audio. '
+                    + 'Empty = every kind.'),
+                limit: int('How many assets to name. Default 20.'),
+            },
+            required: ['query'],
+            additionalProperties: false,
+        },
+        required: ['query'],
+        roles: [],
+    },
+    asset_add: {
+        configKey: 'asset_add',
+        description: 'Put a file into the library of the house, so that the next run finds it instead of '
+            + 'making it again. The file is copied into the library, and the tags are the words that '
+            + 'lead to it later.',
+        parameters: {
+            type: 'object',
+            properties: {
+                file: str('The path of the file, relative to the working directory.'),
+                name: str('The name of the asset in the library. Empty = the name of the file.'),
+                kind: str('The kind of the asset: image | svg | video | model3d | font | icon | audio. '
+                    + 'Empty = the kind of the file.'),
+                tags: str('The tags of the asset, separated by commas.'),
+                collection: str('The collection the asset belongs to.'),
+                description: str('One sentence about the asset: what it shows and what it is for.'),
+            },
+            required: ['file'],
+            additionalProperties: false,
+        },
+        required: ['file'],
+        roles: [],
+    },
+    asset_use: {
+        configKey: 'asset_use',
+        description: 'Take an asset out of the library of the house. Say how the bytes are needed: '
+            + '"path" for a file that the page links to, "url" for a data URL that goes into the code, '
+            + '"base64" for the bytes as they are written, "bytes" for the bytes themselves.',
+        parameters: {
+            type: 'object',
+            properties: {
+                name: str('The name of the asset in the library.'),
+                mode: str('How the bytes are given: path | url | base64 | bytes. Default path.'),
+            },
+            required: ['name'],
+            additionalProperties: false,
+        },
+        required: ['name'],
+        roles: [],
+    },
 });
 
 /**
