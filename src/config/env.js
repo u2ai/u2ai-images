@@ -123,6 +123,18 @@ export function fromEnv(env = process.env) {
     const allocateBytes = intInRange(env.AI_IMAGE_ALLOCATE_BYTES, MiB, 8 * GiB);
     if (allocateBytes != null) set(['memory', 'allocateBytes'], allocateBytes);
 
+    // --- assets ------------------------------------------------------------------
+    set(['assets', 'home'], env.AI_ASSETS_HOME);
+    set(['assets', 'tagModel'], env.AI_ASSETS_TAG_MODEL);
+    if (env.AI_ASSETS_AUTO_TAGS === '1' || env.AI_ASSETS_AUTO_TAGS === 'true') {
+        set(['assets', 'autoTags'], true);
+    }
+    if (env.AI_ASSETS_AUTO_TAGS === '0' || env.AI_ASSETS_AUTO_TAGS === 'false') {
+        set(['assets', 'autoTags'], false);
+    }
+    const store = String(env.AI_ASSETS_STORE ?? '').trim().toLowerCase();
+    if (store === 'blob' || store === 'external') set(['assets', 'store'], store);
+
     return out;
 }
 

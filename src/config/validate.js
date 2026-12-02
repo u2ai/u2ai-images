@@ -296,6 +296,21 @@ export function validateConfig(config) {
     }
     if (typeof c.memory.inMemory !== 'boolean') fail('memory.inMemory: true | false');
 
+    // --- assets ------------------------------------------------------------------------
+    if (!isRecord(c.assets)) fail('assets должен быть объектом');
+    for (const key of Object.keys(c.assets)) {
+        if (!(key in defaults.assets)) fail(`assets.${key}: неизвестное поле`);
+    }
+    if (typeof c.assets.enabled !== 'boolean') fail('assets.enabled: true | false');
+    if (c.assets.home !== null && (typeof c.assets.home !== 'string' || !c.assets.home.trim())) {
+        fail('assets.home: непустая строка или null');
+    }
+    if (typeof c.assets.autoTags !== 'boolean') fail('assets.autoTags: true | false');
+    if (c.assets.tagModel !== null && (typeof c.assets.tagModel !== 'string' || !c.assets.tagModel.trim())) {
+        fail('assets.tagModel: строка или null');
+    }
+    if (!ENUMS.assetStores.includes(c.assets.store)) fail(`assets.store: ${ENUMS.assetStores.join(' | ')}`);
+
     // --- roles --------------------------------------------------------------------------
     if (!isRecord(c.roles)) fail('roles должен быть объектом');
     for (const [name, role] of Object.entries(c.roles)) {

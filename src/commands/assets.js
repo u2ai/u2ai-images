@@ -1,0 +1,239 @@
+/**
+ * @file src/commands/assets.js
+ * @module commands/assets
+ * @purpose `ai-image assets`: the library of the assets of the house — add a file, look for one,
+ *          name it, remove it.
+ *
+ *   The library is shared: every system of the house may put a file into it and take one out
+ *   of it. So the command is the door to it, and the door is the same for everybody.
+ *
+ *   The actions:
+ *
+ *   - `add <file>` — put a file into the library. The bytes are copied into it, and the
+ *     index takes the name, the tags and the collection. `--store external` keeps the file
+ *     where it is and only points at it.
+ *   - `list` — what is in the library.
+ *   - `search <text>` — what matches the words.
+ *   - `show <name>` — one asset, with its tags and its path.
+ *   - `tag <name> <tags>` — change the tags of an asset.
+ *   - `rm <name>` — take an asset out of the library. The file stays where it is.
+ *   - `restore <name>` — bring a removed asset back.
+ *   - `purge <name>` — remove the file for good.
+ *   - `path` — where the library lives.
+ *
+ * @depends assets/store, assets/tags, assets/paths, commands/common
+ * @exports run
+ * @ai.tags cli, assets, library
+ * @ai.hint keep
+ */
+
+import path from 'node:path';
+import { openAssetsStore } from '../assets/store.js';
+import { mergeTags, tagListText } from '../assets/tags.js';
+import { defaultAssetsHome, assetsBlobsDir, assetsDbFile } from '../assets/paths.js';
+import { reportResult, usageError } from './common.js';
+
+/**
+ * One line about an asset: the name, the kind, the frame and the tags.
+ * @param {object} asset
+ * @returns {string}
+ */
+function cardLine(asset) {
+    const tags = asset.tags?.length ? ` [${asset.tags.join(', ')}]` : '';
+    const frame = asset.width && asset.height ? `${asset.width}x${asset.height}` : '—';
+    return `${asset.name}\t${asset.kind}\t${frame}\t${asset.bytes} B${tags}`;
+}
+
+/**
+ * The answer of the library, as the model of the house wants it: a short list of the assets
+ * with the path of the file of each.
+ * @param {object[]} assets
+ * @returns {string}
+ */
+function listText(assets) {
+    if (!assets.length) return 'The library is empty.';
+    return assets
+        .map((asset) => `- ${asset.name} (${asset.kind}): ${asset.tags?.join(', ') || 'no tags'} — ${asset.path}`)
+        .join('\n');
+}
+
+/**
+ * Run the command.
+ * @param {{ options: object, renderer: object, config: object, cwd: string, env?: object }} ctx
+ * @returns {Promise<number>} the exit code
+ */
+export async function run(ctx) {
+    const { options, renderer, config, cwd } = ctx;
+    const env = ctx.env ?? process.env;
+    const action = String(options.positionals[0] ?? 'list').trim().toLowerCase();
+    const home = config?.assets?.home ?? defaultAssetsHome(env);
+
+    if (action === 'path') {
+        renderer.line('info', `Library: ${home}`);
+        renderer.line('info', `Index:   ${assetsDbFile(home)}`);
+        renderer.line('info', `Blobs:   ${assetsBlobsDir(home)}`);
+        return 0;
+    }
+
+    const library = await openAssetsStore({ home });
+    try {
+        if (action === 'add') {
+            const file = options.positionals[1];
+            if (!file) throw usageError('Give the file: `ai-image assets add picture.png --tags logo,sign`.');
+            const asset = await library.add({
+                file,
+                name: options.name ?? null,
+                kind: options.kind ?? null,
+                store: options.store ?? 'blob',
+                tags: options.tags ?? [],
+                collection: options.collection ?? null,
+                description: options.description ?? '',
+                cwd,
+            });
+            return reportResult({ options, renderer }, {
+                command: 'assets',
+                action,
+                asset,
+                text: `${asset.name} is in the library: ${asset.path}`,
+            });
+        }
+
+        if (action === 'list') {
+            const assets = library.list({
+                kind: options.kind ?? null,
+                collection: options.collection ?? null,
+                limit: Number(options.limit ?? 200),
+            });
+            if (options.json) {
+                renderer.json({ type: 'result', status: 'ok', command: 'assets', action, assets });
+                return 0;
+            }
+            if (!assets.length) {
+                renderer.line('info', 'The library is empty.');
+                renderer.write('Put a file into it: ai-image assets add picture.png --tags logo,sign\n');
+                return 0;
+            }
+            for (const asset of assets) renderer.write(`${cardLine(asset)}\n`);
+            renderer.write(`Total: ${assets.length}\n`);
+            return 0;
+        }
+
+        if (action === 'search') {
+            const query = options.positionals.slice(1).join(' ').trim();
+            if (!query) throw usageError('Give the words: `ai-image assets search "sign"`.');
+            const assets = library.search(query, { kind: options.kind ?? null, limit: Number(options.limit ?? 20) });
+            if (options.json) {
+                renderer.json({ type: 'result', status: 'ok', command: 'assets', action, query, assets });
+                return 0;
+            }
+            if (!assets.length) {
+                renderer.line('info', `Nothing is found: ${query}`);
+                return 1;
+            }
+            for (const asset of assets) renderer.write(`${cardLine(asset)}\n`);
+            renderer.write(`Found: ${assets.length}\n`);
+            return 0;
+        }
+
+        if (action === 'show') {
+            const name = options.positionals[1];
+            if (!name) throw usageError('Give the name: `ai-image assets show logo`.');
+            const asset = library.get(name);
+            if (!asset) {
+                renderer.line('fail', `The asset is not in the library: ${name}`);
+                return 1;
+            }
+            if (options.json) {
+                renderer.json({ type: 'result', status: 'ok', command: 'assets', action, asset });
+                return 0;
+            }
+            renderer.write(`${asset.name} — ${asset.kind}\n`);
+            renderer.write(`Path: ${asset.path}\n`);
+            renderer.write(`Tags: ${asset.tags.join(', ') || '—'}\n`);
+            renderer.write(`Collection: ${asset.collection || '—'}\n`);
+            if (asset.description) renderer.write(`Description: ${asset.description}\n`);
+            return 0;
+        }
+
+        if (action === 'tag') {
+            const name = options.positionals[1];
+            if (!name) throw usageError('Give the name: `ai-image assets tag logo sign,dark`.');
+            const asset = library.get(name);
+            if (!asset) {
+                renderer.line('fail', `The asset is not in the library: ${name}`);
+                return 1;
+            }
+            const asked = options.tags ?? options.positionals.slice(2).join(',');
+            const tags = mergeTags(asset.tags, asked);
+            const updated = library.update(asset.id, { tags });
+            return reportResult({ options, renderer }, {
+                command: 'assets',
+                action,
+                asset: updated,
+                text: `${updated.name}: ${updated.tags.join(', ') || '—'}`,
+            });
+        }
+
+        if (action === 'rm' || action === 'remove') {
+            const name = options.positionals[1];
+            if (!name) throw usageError('Give the name: `ai-image assets rm logo`.');
+            const asset = library.get(name, { includeDeleted: true });
+            if (!asset) {
+                renderer.line('fail', `The asset is not in the library: ${name}`);
+                return 1;
+            }
+            const removed = library.remove(asset.id);
+            return reportResult({ options, renderer }, {
+                command: 'assets',
+                action,
+                asset: removed,
+                text: `${removed.name} is out of the library. The file stays: ${removed.path}`,
+            });
+        }
+
+        if (action === 'restore') {
+            const name = options.positionals[1];
+            if (!name) throw usageError('Give the name: `ai-image assets restore logo`.');
+            const asset = library.restore(name);
+            if (!asset) {
+                renderer.line('fail', `The asset is not in the library: ${name}`);
+                return 1;
+            }
+            return reportResult({ options, renderer }, {
+                command: 'assets',
+                action,
+                asset,
+                text: `${asset.name} is back in the library.`,
+            });
+        }
+
+        if (action === 'purge') {
+            const name = options.positionals[1];
+            if (!name) throw usageError('Give the name: `ai-image assets purge logo`.');
+            const result = await library.purge(name);
+            if (!result.removed) {
+                renderer.line('fail', `The asset is not in the library: ${name}`);
+                return 1;
+            }
+            return reportResult({ options, renderer }, {
+                command: 'assets',
+                action,
+                text: result.reason,
+            });
+        }
+
+        if (action === 'tags') {
+            const tags = library.db.tagList();
+            if (options.json) {
+                renderer.json({ type: 'result', status: 'ok', command: 'assets', action, tags });
+                return 0;
+            }
+            renderer.write(`${tagListText(tags)}\n`);
+            return 0;
+        }
+
+        throw usageError('Available: add | list | search | show | tag | rm | restore | purge | tags | path');
+    } finally {
+        library.close();
+    }
+}

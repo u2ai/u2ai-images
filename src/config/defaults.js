@@ -294,6 +294,26 @@ export const defaults = {
         inMemory: true,
     },
 
+    // --- assets ------------------------------------------------------------------
+    /**
+     * The library of the assets of the house.
+     *
+     * The library is shared: every system of the house may put a file into it and take one
+     * out of it. So it lives in the home of the user and not in the project.
+     */
+    assets: {
+        /** The library answers at all. */
+        enabled: true,
+        /** The home of the library; null keeps `~/.ai-assets` (AI_ASSETS_HOME wins). */
+        home: null,
+        /** The tags of a new asset are named by the model, when the model sees the picture. */
+        autoTags: false,
+        /** The model that names the tags; null keeps the text model of the run. */
+        tagModel: null,
+        /** Where the bytes of a new asset go: 'blob' (the library keeps them) or 'external'. */
+        store: 'blob',
+    },
+
     // --- roles ----------------------------------------------------------------
     /**
      * Per-role overrides. The resolution chain is
