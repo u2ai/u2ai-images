@@ -9,7 +9,7 @@
  * @ai.hint legacy-0.2
  */
 
-import { ApiError } from './errors.js';
+import { ApiError, bodyStatus } from './errors.js';
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -116,6 +116,10 @@ export function responsesOutputText(answer) {
  *
  * The Images API reports a refusal in the body of a 200 answer; the Responses API reports it
  * the same way, so the body has to be checked before the answer is read as a picture.
+ *
+ * The status of the refusal is taken from the body when the body names one: a gateway that
+ * hides a `402` in the `code` of the error object means it the same way as a `402` on the
+ * status line.
  * @param {object} answer
  * @param {string} [route] the route name for the message
  * @returns {import('./errors.js').ApiError|null}
@@ -128,9 +132,10 @@ export function responsesError(answer, route = 'responses') {
         ? answer.error
         : (typeof payload.message === 'string' ? payload.message : 'The gateway returned an error answer.');
     const sizeError = /\b(?:invalid\s+size|minimum\s+(?:pixel|image)\s+budget|below the current minimum pixel budget)\b/i.test(message);
+    const status = bodyStatus(answer);
     return new ApiError(`${route}: ${message}`, {
         code: sizeError ? 'IMAGE_SIZE_ERROR' : 'HTTP_ERROR',
-        status: Number.isInteger(payload.status) ? payload.status : null,
+        status: Number.isInteger(status) ? status : (Number.isInteger(payload.status) ? payload.status : null),
         apiCode: payload.code ?? null,
         apiType: payload.type ?? null,
         param: payload.param ?? null,

@@ -11,13 +11,14 @@
  *   the first one gave — so the run blamed the wrong thing.
  *
  *   The pool keeps both. Every refusal is classified (no money, no key, no route, no model,
- *   too many requests, a broken request, a dead network), the host is remembered, and the next
- *   request does not pay for the same refusal again. The host that answered is moved to the
- *   front: the one that works is asked first from then on.
+ *   a limit on one model, too many requests, a broken request, a dead network), the host is
+ *   remembered, and the next request does not pay for the same refusal again. The host that
+ *   answered is moved to the front: the one that works is asked first from then on.
  *
  * @depends openai/errors
  * @usedBy openai/client, openai/fallback
- * @exports FAILURE, classifyFailure, createBackendPool, aggregateFailure, attemptsOf
+ * @exports FAILURE, MODEL_LIMIT_WORDS, classifyFailure, createBackendPool, aggregateFailure,
+ *          attemptsOf
  * @ai.tags openai, fallback, backends
  * @ai.hint pure
  */
@@ -42,6 +43,8 @@ export const FAILURE = Object.freeze({
     MODEL: 'model',
     /** The host does not serve the route. */
     ROUTE: 'route',
+    /** The host has a limit on one model: the account is fine, this model is not served today. */
+    MODEL_LIMIT: 'model_limit',
     /** The host is busy and asks for a pause. */
     RATE: 'rate',
     /** The host is broken. */
@@ -56,6 +59,18 @@ export const FAILURE = Object.freeze({
 
 /** The words of a host that has no money left. */
 const NO_CREDIT = /insufficient\s+balance|insufficient[_ ]quota|no\s+balance|not\s+enough\s+(?:money|credit|balance|funds)|quota\s+(?:is\s+)?exceeded|payment\s+required|balance\s+is\s+empty|не\s+достаточно\s+средств/i;
+
+/**
+ * The words of a host that limits one model, not the whole account.
+ *
+ * A gateway may serve the account and refuse one model: the spend cap of the day, the daily
+ * limit of a vendor, a model that is paused. Such a refusal is not a lack of money — the next
+ * model of the chain is served by the same host — so it must not be confused with `NO_CREDIT`.
+ *
+ * The words are read only together with the code of the refusal, so a host that says
+ * "quota exceeded" for the whole account is still read as a lack of money.
+ */
+export const MODEL_LIMIT_WORDS = /spend\s+cap|daily\s+limit|monthly\s+limit|per\s+model|model\s+limit|limit(?:ed)?\s+for\s+this\s+model|not\s+available\s+for\s+this\s+model|exceeded\s+the\s+(?:daily|monthly)\s+(?:limit|cap)|превышен\s+лимит/i;
 
 /** The words of a host that does not accept the key. */
 const UNAUTHORIZED = /invalid\s+api\s*key|incorrect\s+api\s*key|unauthorized|authentication\s+(?:failed|error)|no\s+api\s*key|missing\s+api\s*key|forbidden/i;
@@ -80,6 +95,9 @@ const ROUTE_MISSING = /not\s+found\s+in\s+this\s+api|no\s+such\s+(?:route|endpoi
  *
  * The order of the checks matters: a refusal that names a model is about the model and not about
  * the route, and a refusal that names the balance is about the money and not about the key.
+ *
+ * A limit on one model is its own kind: the account is fine and the host serves the other
+ * models, so the run asks the next model of the chain instead of the next host.
  * @param {object} error the error of the call
  * @returns {{ kind: string, status: number|null, message: string, retryable: boolean }}
  * @exports
@@ -102,6 +120,8 @@ export function classifyFailure(error) {
         || (/\bmodel\b/i.test(message) && MODEL_MISSING.test(message))
         || MODEL_REFUSED.test(message)) {
         kind = FAILURE.MODEL;
+    } else if (MODEL_LIMIT_WORDS.test(message)) {
+        kind = FAILURE.MODEL_LIMIT;
     } else if (status === 404 || status === 405 || status === 501 || ROUTE_MISSING.test(message)) {
         kind = FAILURE.ROUTE;
     } else if (status === 429) {
@@ -156,7 +176,7 @@ export function aggregateFailure(attempts, lastError = null) {
     }
     // The order of the reasons: what a person can act on comes first.
     const order = [
-        FAILURE.REQUEST, FAILURE.MODEL, FAILURE.NO_CREDIT, FAILURE.UNAUTHORIZED,
+        FAILURE.REQUEST, FAILURE.MODEL, FAILURE.MODEL_LIMIT, FAILURE.NO_CREDIT, FAILURE.UNAUTHORIZED,
         FAILURE.OTHER, FAILURE.ROUTE, FAILURE.RATE, FAILURE.SERVER, FAILURE.NETWORK, FAILURE.ABORT,
     ];
     const rank = (kind) => {
@@ -202,7 +222,7 @@ export function createBackendPool({ backends = [] } = {}) {
     function stateOf(backend) {
         const key = String(backend?.baseURL ?? '');
         if (!memory.has(key)) {
-            memory.set(key, { broke: false, unauthorized: false, models: new Set(), routes: new Set() });
+            memory.set(key, { broke: false, unauthorized: false, models: new Set(), limited: new Set(), routes: new Set() });
         }
         return memory.get(key);
     }
@@ -221,6 +241,7 @@ export function createBackendPool({ backends = [] } = {}) {
             const state = stateOf(backend);
             if (state.broke || state.unauthorized) continue;
             if (model && state.models.has(model)) continue;
+            if (model && state.limited.has(model)) continue;
             if (route && state.routes.has(route)) continue;
             if (route && backend?.supports?.[route] === false) continue;
             out.push(backend);
@@ -239,6 +260,7 @@ export function createBackendPool({ backends = [] } = {}) {
         if (failure.kind === FAILURE.NO_CREDIT) state.broke = true;
         else if (failure.kind === FAILURE.UNAUTHORIZED) state.unauthorized = true;
         else if (failure.kind === FAILURE.MODEL && model) state.models.add(String(model));
+        else if (failure.kind === FAILURE.MODEL_LIMIT && model) state.limited.add(String(model));
         else if (failure.kind === FAILURE.ROUTE && route) state.routes.add(String(route));
         return failure;
     }
@@ -268,6 +290,7 @@ export function createBackendPool({ backends = [] } = {}) {
                 broke: state.broke,
                 unauthorized: state.unauthorized,
                 models: [...state.models],
+                limited: [...state.limited],
                 routes: [...state.routes],
             };
         });

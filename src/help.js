@@ -84,6 +84,15 @@ Batch options:
                         the batch is not ready yet).
                         Only the hosts with "supports": { "batch": true } take part in it.
 
+Host options:
+      --base-url <url>  The host that serves the request — the pools of the run are replaced
+                        by it, and to nowhere else. The key of the host is found by itself:
+                        the entry of the configuration with the same address, the variable
+                        the address suggests (APIMART_API_KEY for api.apimart.ai), or the
+                        variable of --key-env.
+      --api-key <key>   The key of that host, given right here.
+      --key-env <name>  The name of the variable of the system that carries the key.
+
 Background removal:
   The cut-out is asked of bytedance-seed/seedream-5-5 and of openai/gpt-image-2.6-sunburst: both
   carry an alpha channel natively, so the picture is asked for a transparent background and the

@@ -76,6 +76,9 @@ export const defaults = {
         { baseURL: 'https://api.proxyapi.ru/v1', env: 'PROXYAPI_API_KEY' },
         { baseURL: 'https://sprutdock.ru/v1', env: 'SPRUTDOCK_API_KEY' },
         { baseURL: 'https://gptunnel.ru/v1', env: 'GPTUNNEL_API_KEY' },
+        // The second door of the pictures: a provider of another kind, asked when the hosts
+        // above cannot serve the model (a gateway that caps a model for the day).
+        { baseURL: 'https://api.apimart.ai/v1', env: 'APIMART_API_KEY' },
     ],
     /** Fallback models: { "<model>": ["<fallback>", ...], "*": [...] }. */
     fallback: { enabled: true, models: {} },

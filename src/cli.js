@@ -13,6 +13,7 @@ import { loadConfig } from './config.js';
 import { checkNodeVersion, exitCodeFor } from './cli/compatibility.js';
 import { createRenderer, createPlainRenderer, detectMode } from './cli/renderer.js';
 import { COMMANDS, HELP, commandNames } from './help.js';
+import { keyForBackend } from './openai/backend-key.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -34,6 +35,9 @@ export function parseArgv(argv) {
             'out-dir': { type: 'string' },
             model: { type: 'string', short: 'm' },
             'image-model': { type: 'string' },
+            'base-url': { type: 'string' },
+            'api-key': { type: 'string' },
+            'key-env': { type: 'string' },
             effort: { type: 'string' },
             summary: { type: 'string' },
             quality: { type: 'string' },
@@ -115,6 +119,9 @@ export function parseArgv(argv) {
         outDir: parsed.values['out-dir'] ?? null,
         model: parsed.values.model ?? null,
         imageModel: parsed.values['image-model'] ?? null,
+        baseURL: parsed.values['base-url'] ?? null,
+        apiKey: parsed.values['api-key'] ?? null,
+        keyEnv: parsed.values['key-env'] ?? null,
         effort: parsed.values.effort ?? null,
         summary: parsed.values.summary ?? null,
         quality: parsed.values.quality ?? null,
@@ -255,6 +262,45 @@ export function configOverrides(options) {
 }
 
 /**
+ * Apply the host that the operator named to the loaded configuration.
+ *
+ * `--base-url` says which host serves the request, so the pools of the run are replaced by
+ * that one host and to nowhere else. The key of the host is found here, where the
+ * configuration of the house is already known: the flag itself, the variable the operator
+ * names, the entry of the configuration with the same address, or the variable the address
+ * suggests.
+ *
+ * The configuration is not rewritten on the disk: the change lives in this run only.
+ * @param {{ config: object, options: object, env?: object }} ctx
+ * @returns {object} the configuration of the run
+ */
+export function applyBackendOverride({ config, options, env = process.env }) {
+    const asked = String(options.baseURL ?? '').trim();
+    if (!asked) {
+        // The key alone, without a host: the primary host of the configuration keeps the run.
+        const key = String(options.apiKey ?? '').trim();
+        return key ? { ...config, apiKey: key } : config;
+    }
+    const baseURL = asked.replace(/\/+$/, '');
+    const key = keyForBackend({
+        baseURL,
+        apiKey: options.apiKey,
+        keyEnv: options.keyEnv,
+        config,
+        env,
+    });
+    const entry = { baseURL, ...(key ? { apiKey: key } : {}) };
+    return {
+        ...config,
+        baseURL,
+        ...(key ? { apiKey: key } : {}),
+        backends: [entry],
+        imagesBackends: [entry],
+        backendUrls: [baseURL],
+    };
+}
+
+/**
  * Main entry point: parse the arguments, run the command, map the failure to an exit code.
  *
  * The renderer and the operator channel may come from the worker: the graphical shell
@@ -318,6 +364,7 @@ export async function main(argv = process.argv.slice(2), { renderer: given = nul
                 overrides: configOverrides(options),
                 cwd: process.cwd(),
             });
+            config = applyBackendOverride({ config, options, env: process.env });
         } catch (error) {
             const message = error?.message ?? String(error);
             if (options.json) {

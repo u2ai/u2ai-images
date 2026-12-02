@@ -5,16 +5,19 @@
  *          failures that ask for another model, another route or another host.
  * @depends model/fallback, image/sizing, openai/rotation
  * @exports fallbackModels, fallbackChain, withModelFallback, isRouteUnsupported, isModelUnknown,
- *          isImageSizeError
+ *          isModelLimited, isImageSizeError
  * @ai.tags openai, fallback
  * @ai.hint keep
  */
 
 import { fallbackChain, fallbackModels, withModelFallback } from '../model/fallback.js';
 import { isImageSizeError } from '../image/sizing.js';
-import { FAILURE, attemptsOf } from './rotation.js';
+import { FAILURE, MODEL_LIMIT_WORDS, attemptsOf } from './rotation.js';
 
 export { fallbackChain, fallbackModels, withModelFallback, isImageSizeError };
+
+/** The words of a host that has no money left — a refusal that is not about the route. */
+const NO_CREDIT_WORDS = /insufficient\s+balance|insufficient[_ ]quota|no\s+balance|not\s+enough\s+(?:money|credit|balance|funds)|payment\s+required|не\s+достаточно\s+средств/i;
 
 /**
  * The host does not know the route.
@@ -31,7 +34,9 @@ export { fallbackChain, fallbackModels, withModelFallback, isImageSizeError };
 export function isRouteUnsupported(error) {
     const attempts = attemptsOf(error);
     if (attempts.length) {
-        if (attempts.some((item) => item.kind === FAILURE.MODEL || item.kind === FAILURE.REQUEST)) {
+        if (attempts.some((item) => item.kind === FAILURE.MODEL || item.kind === FAILURE.REQUEST
+            || item.kind === FAILURE.MODEL_LIMIT || item.kind === FAILURE.NO_CREDIT
+            || item.kind === FAILURE.UNAUTHORIZED)) {
             return false;
         }
         return attempts.some((item) => item.kind === FAILURE.ROUTE);
@@ -40,11 +45,42 @@ export function isRouteUnsupported(error) {
     const message = String(error?.message ?? '');
     // A refusal that names a model is about the model, not about the route.
     if (/\bmodel\b/i.test(message)) return false;
+    // A refusal about the money or about a limit of one model is not about the route either:
+    // the route works, and the answer of the fallback route would only hide the real reason.
+    if (MODEL_LIMIT_WORDS.test(message)) return false;
+    if (NO_CREDIT_WORDS.test(message)) return false;
     if (/not\s+found\s+in\s+this\s+api|does\s+not\s+support\s+(?:images|image)|no\s+such\s+(?:route|endpoint)|unknown\s+endpoint|unsupported\s+endpoint/i.test(message)) {
         return true;
     }
     const status = error?.status;
     return status === 404 || status === 405 || status === 501;
+}
+
+/**
+ * The host has capped this model for a while.
+ *
+ * The account is fine and the host serves the other models, but this one is not served today:
+ * the spend cap of the day, the daily limit of a vendor. Such a refusal asks for the next
+ * model of the chain — and for the second door of the model: a provider of another kind may
+ * serve the very same model.
+ *
+ * A broken request is not a cap: the request itself is wrong, and every host and every
+ * provider would refuse it the same way. Other refusals do not cancel the cap: a host
+ * without money and a host with a bad key say nothing about the limit of this model.
+ * @param {import('./errors.js').ApiError|Error} error
+ * @returns {boolean}
+ * @exports
+ * @ai.hint pure
+ */
+export function isModelLimited(error) {
+    const attempts = attemptsOf(error);
+    if (attempts.length) {
+        if (attempts.some((item) => item.kind === FAILURE.REQUEST)) return false;
+        return attempts.some((item) => item.kind === FAILURE.MODEL_LIMIT);
+    }
+    const message = String(error?.message ?? '');
+    if (NO_CREDIT_WORDS.test(message)) return false;
+    return MODEL_LIMIT_WORDS.test(message);
 }
 
 /**

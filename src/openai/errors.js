@@ -2,7 +2,7 @@
  * @file src/openai/errors.js
  * @module openai/errors
  * @purpose Error types for API failures and cancellation.
- * @exports ApiError, isAbortError, outOfCredit
+ * @exports ApiError, isAbortError, outOfCredit, bodyStatus
  * @ai.tags errors
  * @ai.hint pure
  * @ai.hint legacy-0.2
@@ -51,6 +51,37 @@ export class ApiError extends Error {
 export const isAbortError = (error) =>
     error?.name === 'AbortError' || error?.code === 'ABORT_ERR';
 
+/**
+ * The status a gateway put into the body of an answer instead of the status line.
+ *
+ * Some gateways answer `200 OK` and carry the refusal in the body: `{"error":{"code":402,
+ * "message":"Spend cap exceeded"}}`. The status of the HTTP line says nothing there, so the
+ * code of the body is read as the status of the refusal — otherwise a host without money
+ * would look like a host that answered.
+ *
+ * Only a numeric code counts, and only from the places a gateway really puts it: the `code`
+ * of the error object, the `status` of the error object, or the `code` of the body itself.
+ * @param {unknown} answer the parsed body of the answer
+ * @returns {number|null} the status, or null when the body names none
+ * @exports
+ * @ai.hint pure
+ */
+export function bodyStatus(answer) {
+    if (!answer || typeof answer !== 'object') return null;
+    const error = answer.error;
+    const payload = error && typeof error === 'object' ? error : null;
+    const candidates = [
+        payload?.code,
+        payload?.status,
+        answer.code,
+        answer.status,
+    ];
+    for (const candidate of candidates) {
+        const value = typeof candidate === 'string' ? Number(candidate.trim()) : candidate;
+        if (Number.isInteger(value) && value >= 100 && value <= 599) return value;
+    }
+    return null;
+}
 /**
  * Did the host refuse because it has no money left?
  *

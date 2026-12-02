@@ -14,7 +14,7 @@ import { defaults, ROLE_FIELDS } from './defaults.js';
 import { isRecord } from './merge.js';
 
 /** The fields one backend entry may carry. */
-const BACKEND_FIELDS = Object.freeze(['baseURL', 'apiKey', 'env', 'prefix', 'vendor', 'headers', 'body', 'supports']);
+const BACKEND_FIELDS = Object.freeze(['baseURL', 'apiKey', 'env', 'prefix', 'vendor', 'headers', 'body', 'supports', 'protocol']);
 
 /**
  * Validate an optional header map: token names, single-line string values.
