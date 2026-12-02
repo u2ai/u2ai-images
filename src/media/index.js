@@ -22,3 +22,17 @@ export {
     formatSize,
 } from './image-size.js';
 export { mediaTools, mediaSize, mediaRel } from './tools.js';
+export {
+    MEDIA_NAMES,
+    MEDIA_FUNCTIONS,
+    mediaDecode,
+    mediaInfo,
+    mediaFrames,
+} from './code-media.js';
+export {
+    ANIMATION_FORMATS,
+    animationFrames,
+    animationInfo,
+    writeAnimation,
+} from './animation.js';
+export { APNG_AVAILABLE, readApng, writeApng } from './apng.js';

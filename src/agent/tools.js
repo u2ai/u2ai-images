@@ -49,6 +49,7 @@ import { accessFacilities, accessFacilityDescriptions } from '../access/facility
 import { assetTools } from '../assets/tools.js';
 import { mediaSize } from '../media/tools.js';
 import { mediaDecode, mediaFrames, mediaInfo } from '../media/code-media.js';
+import { detectMediaMime, readAnimationInfo } from '../media/image-size.js';
 
 export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
 
@@ -489,13 +490,26 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
 
         /**
          * Tell what a picture is.
+         *
+         * Анимация отвечает ещё и своими кадрами: их число, задержки и повторы.
+         *
          * @param {{ input: string }} args
          * @returns {Promise<object>}
          */
         async info_image(args = {}) {
             const source = await abs(args.input);
             const info = await pictureInfo({ input: source, cwd, engine });
-            return { file: rel(source), ...info };
+            const bytes = await readFile(source).catch(() => null);
+            const mime = bytes ? detectMediaMime(source, bytes) : null;
+            const animation = mime ? readAnimationInfo(bytes, mime) : null;
+            return {
+                file: rel(source),
+                ...info,
+                frames: animation?.frames ?? 0,
+                delays: animation?.delays ?? [],
+                loop: animation?.loop ?? null,
+                duration: animation?.duration ?? 0,
+            };
         },
 
         /**

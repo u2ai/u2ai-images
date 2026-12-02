@@ -10,10 +10,12 @@
  */
 
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { pictureInfo } from '../image/tools.js';
 import { clearedShare, hasRealAlpha, softShare } from '../image/alpha.js';
 import { rasterIsOpaque } from '../image/raster.js';
 import { purposeModels, resolvePurposeModel } from '../model/purpose.js';
+import { detectMediaMime, readAnimationInfo } from '../media/image-size.js';
 import { engineOf, reportResult, usageError } from './common.js';
 
 /**
@@ -65,13 +67,22 @@ export async function run(ctx) {
     const transparency = alpha.opaque === null
         ? 'unknown'
         : (alpha.opaque ? 'opaque' : 'transparent');
+    // **Анимация — это картинка с кадрами.** Файл говорит, сколько их и как долго
+    // живёт каждый.
+    const bytes = await readFile(abs).catch(() => null);
+    const mime = bytes ? detectMediaMime(abs, bytes) : null;
+    const animation = mime ? readAnimationInfo(bytes, mime) : null;
+    const animated = animation && animation.frames > 1;
     const text = [
         `${rel}`,
         `${info.width}x${info.height} ${info.format}`,
         `${info.bytes} bytes`,
         `alpha: ${transparency}`,
+        animated
+            ? `animation: ${animation.frames} frames, ${animation.duration} ms, ${animation.loop === 0 ? 'endless' : (animation.loop ?? 'once')}`
+            : '',
         `purpose: ${purpose} → ${resolved ?? config?.imageModel ?? 'no model'}`,
-    ].join(' · ');
+    ].filter(Boolean).join(' · ');
 
     return reportResult({ options, renderer }, {
         command: 'info',
@@ -82,6 +93,14 @@ export async function run(ctx) {
         height: info.height,
         bytes: info.bytes,
         alpha,
+        animation: animated
+            ? {
+                frames: animation.frames,
+                delays: animation.delays,
+                loop: animation.loop,
+                duration: animation.duration,
+            }
+            : null,
         purpose: {
             name: purpose,
             models,
