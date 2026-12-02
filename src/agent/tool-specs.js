@@ -283,6 +283,29 @@ const OWN_TOOL_SPECS = Object.freeze({
         required: ['input'],
         roles: [],
     },
+    image_size: {
+        configKey: 'image_size',
+        description: 'Read the size of a picture of the project without looking at it: the pixels, '
+            + 'the proportions and the bytes. The size is read from the header of the file, so it '
+            + 'costs nothing and it is exact. A vector graphic has no fixed size, and the answer '
+            + 'names its `viewBox` — the space it is drawn in, which is what a drawing has to '
+            + 'match. An animation answers with its frames and their delays. '
+            + 'Ask for several pictures at once when you need the size of many.',
+        parameters: {
+            type: 'object',
+            properties: {
+                paths: {
+                    type: 'array',
+                    description: 'The paths of the pictures, relative to the working directory.',
+                    items: { type: 'string' },
+                },
+            },
+            required: ['paths'],
+            additionalProperties: false,
+        },
+        required: ['paths'],
+        roles: [],
+    },
     code_mode: {
         configKey: 'code_mode',
         description: 'Write a JavaScript program and run it in a sandbox, instead of calling the tools '

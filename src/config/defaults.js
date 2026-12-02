@@ -141,6 +141,8 @@ export const defaults = {
         image_compare: true,
         /** Look at a picture and describe it. */
         image_view: true,
+        /** Read the size of a picture from its own bytes. */
+        image_size: true,
         /** Write a program and run it in a sandbox, instead of calling the tools one by one. */
         code_mode: true,
         /** Find an asset in the library of the house. */

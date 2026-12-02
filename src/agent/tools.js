@@ -47,6 +47,7 @@ import { createCodeModeRunner } from './code-mode.js';
 import { repairProgram } from './code-repair.js';
 import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
 import { assetTools } from '../assets/tools.js';
+import { mediaSize } from '../media/tools.js';
 
 export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
 
@@ -494,6 +495,30 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
             const source = await abs(args.input);
             const info = await pictureInfo({ input: source, cwd, engine });
             return { file: rel(source), ...info };
+        },
+
+        /**
+         * Read the size of a picture, from its own bytes.
+         *
+         * Размер читается из заголовка файла: без процесса, без ImageMagick и без платы
+         * за глаза модели. Несколько картинок — один вызов.
+         *
+         * @param {{ paths: string[] }} args
+         * @returns {Promise<object>}
+         */
+        async image_size(args = {}) {
+            const list = Array.isArray(args.paths)
+                ? args.paths
+                : String(args.paths ?? '').split(',').map((item) => item.trim());
+            const wanted = list.map((item) => String(item ?? '').trim()).filter(Boolean);
+            if (!wanted.length) {
+                throw new Error('The size of a picture needs the paths of the pictures: paths.');
+            }
+            const answer = await mediaSize({ root: cwd, paths: wanted });
+            if (!answer.ok && !answer.text) {
+                throw new Error(answer.error ?? 'The size of the pictures is not read.');
+            }
+            return { sizes: answer.sizes, text: answer.text };
         },
 
         /**

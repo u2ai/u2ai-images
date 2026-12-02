@@ -47,6 +47,7 @@ export const IMAGE_TOOLS = Object.freeze([
     'compare_images',
     'view_image',
     'info_image',
+    'image_size',
     'resize_image',
     'trim_image',
     'split_image',

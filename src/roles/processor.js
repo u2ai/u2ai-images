@@ -46,6 +46,7 @@ The rules:
 - Trimming the padding is a crop with trim=true, never a separate operation.
 - An SVG is a text file: change its paths, its viewBox, its colors or its metadata in place. Never redraw it with a model.
 - Compare the candidates with the comparison tool: it builds a local PNG sheet and a map of the difference, without a model request.
+- Ask for the size of a picture with the size tool before you draw: it reads the header of the file, so it costs nothing and it is exact. Never guess the pixels of a source.
 - Keep the source references unchanged. Write the assets under assets/ unless the task names another path.
 - Follow DESIGN.md for visual style when it is provided; a reference image may guide appearance without a measurement pass.
 - Say plainly when an operation is unavailable or failed. Never claim a file you did not write.
