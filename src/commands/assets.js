@@ -57,7 +57,7 @@ function listText(assets) {
     if (!assets.length) return 'The library is empty.';
     return assets
         .map((asset) => `- ${asset.name} (${asset.kind}): ${asset.tags?.join(', ') || 'no tags'} — ${asset.path}`)
-        .join('\n');
+        .join('');
 }
 
 /**
@@ -131,11 +131,11 @@ export async function run(ctx) {
             }
             if (!assets.length) {
                 renderer.line('info', 'The library is empty.');
-                renderer.write('Put a file into it: ai-image assets add picture.png --tags logo,sign\n');
+                renderer.line('info', 'Put a file into it: ai-image assets add picture.png --tags logo,sign');
                 return 0;
             }
-            for (const asset of assets) renderer.write(`${cardLine(asset)}\n`);
-            renderer.write(`Total: ${assets.length}\n`);
+            for (const asset of assets) renderer.line('info', `${cardLine(asset)}`);
+            renderer.line('info', `Total: ${assets.length}`);
             return 0;
         }
 
@@ -151,8 +151,8 @@ export async function run(ctx) {
                 renderer.line('info', `Nothing is found: ${query}`);
                 return 1;
             }
-            for (const asset of assets) renderer.write(`${cardLine(asset)}\n`);
-            renderer.write(`Found: ${assets.length}\n`);
+            for (const asset of assets) renderer.line('info', `${cardLine(asset)}`);
+            renderer.line('info', `Found: ${assets.length}`);
             return 0;
         }
 
@@ -168,11 +168,11 @@ export async function run(ctx) {
                 renderer.json({ type: 'result', status: 'ok', command: 'assets', action, asset });
                 return 0;
             }
-            renderer.write(`${asset.name} — ${asset.kind}\n`);
-            renderer.write(`Path: ${asset.path}\n`);
-            renderer.write(`Tags: ${asset.tags.join(', ') || '—'}\n`);
-            renderer.write(`Collection: ${asset.collection || '—'}\n`);
-            if (asset.description) renderer.write(`Description: ${asset.description}\n`);
+            renderer.line('info', `${asset.name} — ${asset.kind}`);
+            renderer.line('info', `Path: ${asset.path}`);
+            renderer.line('info', `Tags: ${asset.tags.join(', ') || '—'}`);
+            renderer.line('info', `Collection: ${asset.collection || '—'}`);
+            if (asset.description) renderer.line('info', `Description: ${asset.description}`);
             return 0;
         }
 
@@ -200,10 +200,10 @@ export async function run(ctx) {
                 renderer.json({ type: 'result', status: 'ok', command: 'assets', action, ...payload });
                 return 0;
             }
-            if (payload.mode === 'path') renderer.write(`${payload.path}\n`);
-            else if (payload.mode === 'url') renderer.write(`${payload.url}\n`);
-            else if (payload.mode === 'base64') renderer.write(`${payload.base64}\n`);
-            else renderer.write(`${payload.bytes} bytes of ${payload.format}\n`);
+            if (payload.mode === 'path') renderer.line('info', `${payload.path}`);
+            else if (payload.mode === 'url') renderer.line('info', `${payload.url}`);
+            else if (payload.mode === 'base64') renderer.line('info', `${payload.base64}`);
+            else renderer.line('info', `${payload.bytes} bytes of ${payload.format}`);
             return 0;
         }
 
@@ -280,7 +280,7 @@ export async function run(ctx) {
                 renderer.json({ type: 'result', status: 'ok', command: 'assets', action, tags });
                 return 0;
             }
-            renderer.write(`${tagListText(tags)}\n`);
+            renderer.line('info', `${tagListText(tags)}`);
             return 0;
         }
 
