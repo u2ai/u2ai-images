@@ -55,12 +55,14 @@ export function tagsToText(tags) {
 /**
  * The query of the full-text index: every word becomes a quoted prefix token joined with OR.
  *
- * A word is cut by one, two and three letters, and every cut that is left becomes a token:
- * the index matches a token that **begins** with the token of the query, so a cut finds the
- * base form. "знаки" gives "знаки" and "знак", and the second one finds the tag "знак".
+ * A word is cut by one and by two letters, and every cut that is left is a token: the index
+ * matches a token that **begins** with the token of the query, so a cut finds the base form.
+ * "знаки" gives "знак" and "знак" is the tag; "логотип" gives "логоти" and "логот".
  *
- * The cuts are the crude stems of the house: they cut the tail of the word and leave its
- * beginning, and the beginning is what the index can match.
+ * The cut is only made for a word of five letters and more, and the cut keeps four letters
+ * at least: a short word is left whole, or the query would match too much — "logo" cut to
+ * "log" would find every "logotype".
+ *
  * @param {string} text
  * @returns {string} the query, or an empty string when there is nothing to look for
  * @exports
@@ -70,9 +72,11 @@ export function ftsQuery(text) {
     const words = String(text ?? '').toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) ?? [];
     const tokens = new Set();
     for (const word of words) {
-        for (const cut of [0, 1, 2, 3]) {
-            const stem = word.slice(0, Math.max(3, word.length - cut));
-            if (stem.length >= 3) tokens.add(stem);
+        tokens.add(word);
+        if (word.length < 5) continue;
+        for (const cut of [1, 2]) {
+            const stem = word.slice(0, word.length - cut);
+            if (stem.length >= 4) tokens.add(stem);
         }
     }
     return [...tokens].slice(0, 24).map((word) => `"${word.replaceAll('"', '')}"*`).join(' OR ');
@@ -189,6 +193,24 @@ export function openAssetsDb({ file, dir }) {
         },
 
         /**
+         * The row of an asset by its name, whatever its kind is.
+         *
+         * The removed ones are included when the caller asks for them: the name of a removed
+         * asset is free again, and the row of it is still there to be looked at.
+         * @param {string} name
+         * @param {{ includeDeleted?: boolean }} [options]
+         * @returns {object|null}
+         */
+        byNameAny(name, { includeDeleted = false } = {}) {
+            const wanted = String(name ?? '').trim().toLowerCase();
+            if (!wanted) return null;
+            const sql = includeDeleted
+                ? 'SELECT * FROM assets WHERE name = ? ORDER BY deleted ASC, id DESC LIMIT 1'
+                : 'SELECT * FROM assets WHERE name = ? AND deleted = 0 ORDER BY id DESC LIMIT 1';
+            return row(db.prepare(sql).get(wanted));
+        },
+
+        /**
          * Every live asset, newest first.
          * @param {{ kind?: string|null, collection?: string|null, limit?: number }} [options]
          * @returns {object[]}
@@ -246,9 +268,12 @@ export function openAssetsDb({ file, dir }) {
                 }
             }
             const like = `%${text.toLowerCase()}%`;
-            const params = kind ? [like, like, like, like, kind, cap] : [like, like, like, like, cap];
+            const params = kind
+                ? [like, like, like, like, like, kind, cap]
+                : [like, like, like, like, like, cap];
             return db.prepare(`SELECT * FROM assets
-        WHERE deleted = 0 AND (lower(name) LIKE ? OR lower(tags) LIKE ? OR lower(description) LIKE ? OR lower(keywords) LIKE ?)${kindSql}
+        WHERE deleted = 0 AND (lower(name) LIKE ? OR lower(tags) LIKE ? OR lower(description) LIKE ?
+          OR lower(keywords) LIKE ? OR lower(collection) LIKE ?)${kindSql}
         ORDER BY updated_at DESC LIMIT ?`).all(...params).map(row);
         },
 
@@ -304,7 +329,7 @@ export function openAssetsDb({ file, dir }) {
         update(id, fields = {}) {
             const current = row(db.prepare('SELECT * FROM assets WHERE id = ?').get(id));
             if (!current) return null;
-            const tags = fields.tags === undefined ? current.tags : tagsToText(fields.tags);
+            const tags = fields.tags === undefined ? tagsToText(current.tags) : tagsToText(fields.tags);
             const stamp = now();
             db.prepare(`UPDATE assets SET name = ?, description = ?, keywords = ?, tags = ?, collection = ?,
       deleted = ?, updated_at = ? WHERE id = ?`).run(
@@ -320,11 +345,12 @@ export function openAssetsDb({ file, dir }) {
             if (fields.tags !== undefined) {
                 // The counter of the tags follows the change: a tag that no asset carries is
                 // forgotten, and a tag that is new is counted from zero.
+                const before = current.tags;
                 for (const tag of tags.split(',').filter(Boolean)) {
                     db.prepare(`INSERT INTO tags (name, uses, created_at) VALUES (?, 1, ?)
           ON CONFLICT(name) DO UPDATE SET uses = uses + 1`).run(tag, stamp);
                 }
-                for (const tag of current.tags.filter((item) => !tags.split(',').includes(item))) {
+                for (const tag of before.filter((item) => !tags.split(',').includes(item))) {
                     db.prepare('UPDATE tags SET uses = uses - 1 WHERE name = ?').run(tag);
                 }
                 db.prepare('DELETE FROM tags WHERE uses <= 0').run();
