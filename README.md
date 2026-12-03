@@ -935,6 +935,51 @@ planned, the pictures are made, the result is checked and the note of the run is
 `~/.ai-image/notes/<date>.json`. Every role answers with a strict JSON of its own schema, and
 the answer is checked before it is used.
 
+## The subagent
+
+The images system has **no text models of its own**: the text work is the work of the
+subagent, and the roles of the pictures are the **contracts** it speaks.
+
+A role of the pictures — the planner, the corrector, the editor of a vector document, the
+drawer, the decorator, the editor of a prompt, the namer of the tags, the viewer, the
+repairer of a program, the salvager — is a contract: the instructions the model speaks and
+the schema of the answer it gives. The subagent of the house speaks that contract in its
+own thread, and the answer comes back as the **object** of the schema, checked before it
+is accepted.
+
+So the roles leave the package:
+
+```js
+import { IMAGE_ROLES, imageNamespace } from '@u2ai/images/roles';
+
+IMAGE_ROLES.planner.instructions;   // the instructions of the role
+IMAGE_ROLES.planner.schema;          // the schema of its answer
+imageNamespace({ tools });           // the namespace of the images for the subagent
+```
+
+### The two ways of the text work
+
+The mode is a decision, and the decision is told in the report:
+
+| Mode | What it does |
+|---|---|
+| `auto` (the default) | The subagent answers the roles; the own client of the package answers when it is not there. |
+| `direct` | The text work goes through the own client of the package. The roles work as they always did. |
+| `subagent` | The text work goes through the subagent only: the run stops when it is not there. |
+
+The flags are `--direct` and `--subagent`, and the config may switch the subagent off
+entirely:
+
+```json
+{ "subagent": { "enabled": true, "mode": "auto", "transport": "thread", "maxTurns": 8 } }
+```
+
+A run does not break because the subagent is missing: the way back is the own client of
+the package, and the reason is named in the notes of the run.
+
+The **picture** requests do not change: the images of the pictures go to the API of the
+pictures, and they always did.
+
 ## Exit codes
 
 | Code | Meaning |
