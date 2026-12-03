@@ -41,6 +41,29 @@ Never claim a file you did not write, and say plainly in the notes when an eleme
 export const DECORATION_KINDS = Object.freeze(['css', 'svg']);
 
 /**
+ * The answer of the decorator: the element, the file of it and the note.
+ *
+ * The decorator used to answer with free text and the parser took the JSON out of it. A
+ * schema makes the answer a contract: the object is checked before it is used, and a model
+ * that forgot a field is told about it instead of being believed.
+ *
+ * The parser stays: a host that ignores the schema answers as it can, and the raw text is
+ * still read.
+ */
+export const DECORATION_SCHEMA = {
+    type: 'object',
+    properties: {
+        kind: { type: 'string', enum: [...DECORATION_KINDS], description: 'The technique of the element.' },
+        name: { type: 'string', description: 'The name of the element, in kebab-case.' },
+        content: { type: 'string', description: 'The whole file: the CSS rule of a stylesheet, or the SVG document.' },
+        snippet: { type: 'string', description: 'The exact HTML to paste.' },
+        notes: { type: 'string', description: 'What was chosen and why.' },
+    },
+    required: ['kind', 'name', 'content', 'snippet', 'notes'],
+    additionalProperties: false,
+};
+
+/**
  * The words that ask for a CSS rule.
  *
  * A form the browser draws natively is cheaper than a picture: it scales, it recolors, it

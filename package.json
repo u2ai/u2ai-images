@@ -14,7 +14,8 @@
     "./code-libraries": "./src/shared/code-libraries.js",
     "./media": "./src/media/index.js",
     "./parser-sandbox": "./src/openai/parser-sandbox.js",
-    "./assets": "./src/assets/index.js"
+    "./assets": "./src/assets/index.js",
+    "./roles": "./src/roles/contracts.js"
   },
   "bin": {
     "ai-image": "./bin/ai-image.js",

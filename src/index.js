@@ -137,6 +137,16 @@ export { SVG_EDITOR_SCHEMA, SVG_DRAWER_SCHEMA } from './agent/schemas.js';
 export { runSvgEditStage } from './stages/svg-edit.js';
 export { runSvgPolishStage } from './stages/svg-polish.js';
 
+// --- the roles of the images as contracts: the house's knowledge about the pictures -------
+export {
+    IMAGE_ROLES,
+    IMAGE_ROLE_NAMES,
+    IMAGES_NAMESPACE,
+    roleContract,
+    roleContracts,
+    imageNamespace,
+} from './roles/contracts.js';
+
 // --- the ramdisk: the tmp cache of the house ----------------------------------------
 export {
     RAMDISK_LIMITS,
