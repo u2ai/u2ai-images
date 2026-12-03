@@ -782,6 +782,10 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                         error,
                         attempt,
                         signal,
+                        // The contract of the role: the sub-agent of the house speaks it.
+                        // The repair answers with the program itself, and the house reads
+                        // the code as it comes.
+                        contract: { role: 'codeRepairer', schema: null, schemaName: 'program' },
                     })
                     : null,
             });
