@@ -35,6 +35,7 @@ export const COMMANDS = Object.freeze([
     { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>]' },
     { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|use|tag|rm|restore|purge|tags|path' },
     { name: 'config', summary: 'Create, show or locate the configuration.', usage: 'ai-image config [init|show|path]' },
+    { name: 'acp', summary: 'Run the Agent Client Protocol agent: stdio, for an editor.', usage: 'ai-image acp' },
 ]);
 
 /**
