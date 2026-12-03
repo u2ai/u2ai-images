@@ -24,7 +24,7 @@ import {
     responsesError,
     responsesImagePayloads,
     responsesOutputText,
-} from './responses.js';
+} from '../legacy/responses.js';
 import {
     backgroundValue,
     encodeMultipart,
@@ -50,7 +50,7 @@ import {
     sameAspectImageSize,
 } from '../image/sizing.js';
 import { imageModelProfile } from '../model/profiles.js';
-import { textModelProfile, snapEffort } from '../model/text.js';
+import { textModelProfile, snapEffort } from '../legacy/text.js';
 import { resolvePurposeModel } from '../model/purpose.js';
 import { fallbackChain, isModelLimited, isModelUnknown, isRouteUnsupported } from './fallback.js';
 import { aggregateFailure, createBackendPool } from './rotation.js';

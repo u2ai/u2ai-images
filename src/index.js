@@ -44,7 +44,7 @@ export {
     runParserSandbox,
     runParserSandboxWorker,
 } from './openai/parser-sandbox.js';
-export { TEXT_MODEL_PROFILES, textModelProfile, snapEffort } from './model/text.js';
+export { TEXT_MODEL_PROFILES, textModelProfile, snapEffort } from './legacy/text.js';
 export { effortFor } from './agent/effort.js';
 export { publishPictures, assetsRel } from './core/publish.js';
 export {

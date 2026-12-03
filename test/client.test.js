@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 
 import { createClient, planEdit, alignToGrid, buildEditFields, resolveBackends } from '../src/openai/client.js';
-import { buildResponsesBody } from '../src/openai/responses.js';
+import { buildResponsesBody } from '../src/legacy/responses.js';
 import { alignmentPlan } from '../src/image/sizing.js';
 
 const GPT = 'openai/gpt-image-2.6-sunburst';

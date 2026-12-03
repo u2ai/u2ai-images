@@ -17,7 +17,7 @@ import {
     imageModelProfile,
     snapQuality,
 } from '../src/model/profiles.js';
-import { TEXT_MODEL_PROFILES, textModelProfile, snapEffort } from '../src/model/text.js';
+import { TEXT_MODEL_PROFILES, textModelProfile, snapEffort } from '../src/legacy/text.js';
 import { fallbackChain, fallbackModels, modelFallback } from '../src/model/fallback.js';
 import { imageRequestSize, paddedSizeToMinPixels } from '../src/image/sizing.js';
 

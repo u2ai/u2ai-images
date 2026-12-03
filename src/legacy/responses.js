@@ -9,7 +9,7 @@
  * @ai.hint legacy-0.2
  */
 
-import { ApiError, bodyStatus } from './errors.js';
+import { ApiError, bodyStatus } from '../openai/errors.js';
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -122,7 +122,7 @@ export function responsesOutputText(answer) {
  * status line.
  * @param {object} answer
  * @param {string} [route] the route name for the message
- * @returns {import('./errors.js').ApiError|null}
+ * @returns {import('../openai/errors.js').ApiError|null}
  */
 export function responsesError(answer, route = 'responses') {
     if (!isRecord(answer)) return null;
