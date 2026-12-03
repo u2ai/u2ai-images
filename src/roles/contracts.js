@@ -140,16 +140,19 @@ export function roleContracts() {
  * tools of the images), the facilities (the calls of the pictures for Code Mode) and the
  * data (the texts the images share).
  *
- * @param {{ tools?: object, facilities?: string[], data?: object }} [parts]
+ * The `roles` of the caller **replace** the contracts of the house: a role that answers
+ * with a schema of its own is the one that is spoken.
+ *
+ * @param {{ tools?: object, facilities?: string[], data?: object, roles?: object }} [parts]
  *   `tools` is the map of the specifications of the tools: the description, the schema of
  *   the arguments and whether the tool writes.
  * @returns {object} the namespace of the images
  * @exports
  * @ai.hint pure
  */
-export function imageNamespace({ tools = {}, facilities = [], data = {} } = {}) {
+export function imageNamespace({ tools = {}, facilities = [], data = {}, roles = null } = {}) {
     return {
-        roles: roleContracts(),
+        roles: roles && typeof roles === 'object' ? { ...roleContracts(), ...roles } : roleContracts(),
         tools: tools && typeof tools === 'object' ? tools : {},
         facilities: Array.isArray(facilities) ? facilities.filter(Boolean) : [],
         data: data && typeof data === 'object' ? data : {},

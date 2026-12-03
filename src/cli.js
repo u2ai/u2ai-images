@@ -99,6 +99,8 @@ export function parseArgv(argv) {
             'dry-run': { type: 'boolean', default: false },
             batch: { type: 'boolean', default: false },
             'batch-fetch': { type: 'boolean', default: false },
+            direct: { type: 'boolean', default: false },
+            subagent: { type: 'boolean', default: false },
             verbose: { type: 'boolean', short: 'v', default: false },
             help: { type: 'boolean', short: 'h', default: false },
             version: { type: 'boolean', default: false },
@@ -189,6 +191,11 @@ export function parseArgv(argv) {
         dryRun: parsed.values['dry-run'] === true,
         batch: parsed.values.batch === true,
         batchFetch: parsed.values['batch-fetch'] === true,
+        // The mode of the text work: 'auto' (the smart mode — through the sub-agent),
+        // 'direct' (the own client of the package) or 'subagent' (the sub-agent only).
+        mode: parsed.values.direct === true
+            ? 'direct'
+            : (parsed.values.subagent === true ? 'subagent' : 'auto'),
         verbose: parsed.values.verbose === true,
         help: parsed.values.help === true,
         version: parsed.values.version === true,

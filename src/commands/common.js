@@ -19,6 +19,7 @@ import { createJournal } from '../openai/journal.js';
 import { ApiError } from '../openai/errors.js';
 import { BATCH_NOT_READY } from '../openai/batch.js';
 import { publishPictures } from '../core/publish.js';
+import { withTextBridge } from '../agent/text-bridge.js';
 
 /**
  * An error of the arguments: the command explains itself and the run ends with the code 2.
@@ -224,7 +225,30 @@ export async function createCommandClient({ config, env = process.env, renderer 
             }
         }
     }
-    return client;
+
+    // **The bridge of the text work.** The images system has no text models of its own: the
+    // text work is the work of the sub-agent, and the roles of the pictures are the
+    // contracts it speaks. The picture requests do not change — they go to the API of the
+    // pictures, and they always did.
+    //
+    // The bridge falls back to the own client of the package when the sub-agent is not there,
+    // so a run does not break because of it.
+    const bridged = withTextBridge({
+        client,
+        config,
+        cwd,
+        env,
+        tools: null,
+        mode: options?.mode ?? null,
+        onEvent: renderer
+            ? (event) => renderer.event?.({ type: 'verbose', kind: 'info', text: `subagent: ${event?.status ?? ''}` })
+            : null,
+    });
+    // The bridge is on the client: the notes of it travel with it, so the report of the run
+    // can say which way the text work went.
+    client.textMode = bridged.mode;
+    client.textNotes = bridged.notes;
+    return bridged.client;
 }
 
 /**

@@ -105,6 +105,8 @@ export async function drawSvgDocument({
         name: 'document',
         signal,
         effort: effortFor({ config, role: 'svgDrawer' }),
+        // The contract of the role: the sub-agent of the house speaks it.
+        role: 'svgDrawer',
     });
     if (!answer.data) {
         return {

@@ -57,13 +57,17 @@ export function parseJsonAnswer(text) {
  * shape. The answer is checked anyway: a host that ignores the schema must not pass a broken
  * answer further into the pipeline.
  * @param {{ client: object, model?: string|null, instructions: string, input: unknown,
- *   schema: object, name?: string, signal?: AbortSignal|null, effort?: string|null }} options
+ *   schema: object, name?: string, signal?: AbortSignal|null, effort?: string|null,
+ *   role?: string|null }} options
+ *   `role` is the name of the contract of the role: the bridge of the text work sends the
+ *   request to the sub-agent that speaks it.
  * @returns {Promise<{ data: object|null, text: string, valid: boolean, errors: string[] }>}
  * @exports
  * @ai.hint io
  */
 export async function askRole({
     client, model = null, instructions, input, schema, name = 'answer', signal = null, effort = null,
+    role = null,
 }) {
     const answer = await client.responses.create({
         model,
@@ -75,6 +79,9 @@ export async function askRole({
         effort,
         // The answer of a role is a text request of the run: it may go out as a part of a batch.
         batchable: true,
+        // The contract of the role: the name of it tells the bridge of the text work that
+        // this request is the work of a role, and not a question of the package.
+        ...(role ? { contract: { role, schema, schemaName: name } } : {}),
     });
     const text = client.responses.text(answer);
     const data = parseJsonAnswer(text);

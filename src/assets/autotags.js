@@ -172,6 +172,8 @@ export async function tagAsset({
             },
             signal,
             effort: config?.reasoning?.effort ?? null,
+            // The contract of the role: the sub-agent of the house speaks it.
+            contract: { role: 'assetTagger', schema: ASSET_TAGS_SCHEMA, schemaName: 'tags' },
         });
         const text = typeof client.responses.text === 'function'
             ? client.responses.text(answer)

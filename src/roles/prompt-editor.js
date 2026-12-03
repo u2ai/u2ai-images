@@ -184,6 +184,8 @@ export async function editPrompt({
             name: 'brief',
             signal,
             effort: effortFor({ config, role: 'promptEditor' }),
+            // The contract of the role: the sub-agent of the house speaks it.
+            role: 'promptEditor',
         });
         if (!answer.data || typeof answer.data.prompt !== 'string' || !answer.data.prompt.trim()) {
             return { prompt: asked, scope: '', preserve: [], notes: answer.errors.join('; '), edited: false, model: usedModel };

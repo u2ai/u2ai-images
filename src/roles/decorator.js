@@ -202,6 +202,8 @@ export async function buildDecoration({
         instructions: DECORATOR_INSTRUCTIONS,
         input,
         effort: effortFor({ config, role: 'decorator' }),
+        // The contract of the role: the sub-agent of the house speaks it.
+        contract: { role: 'decorator', schema: DECORATION_SCHEMA, schemaName: 'decoration' },
     });
     const text = client.responses.text(answer);
     const parsed = parseDecoration(text, chosen);

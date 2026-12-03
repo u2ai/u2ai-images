@@ -304,8 +304,7 @@ export function validateConfig(config) {
     if (!isRecord(c.assets)) fail('assets должен быть объектом');
     for (const key of Object.keys(c.assets)) {
         if (!(key in defaults.assets)) fail(`assets.${key}: неизвестное поле`);
-    }
-    if (typeof c.assets.enabled !== 'boolean') fail('assets.enabled: true | false');
+    }    if (typeof c.assets.enabled !== 'boolean') fail('assets.enabled: true | false');
     if (c.assets.home !== null && (typeof c.assets.home !== 'string' || !c.assets.home.trim())) {
         fail('assets.home: непустая строка или null');
     }
@@ -314,6 +313,23 @@ export function validateConfig(config) {
         fail('assets.tagModel: строка или null');
     }
     if (!ENUMS.assetStores.includes(c.assets.store)) fail(`assets.store: ${ENUMS.assetStores.join(' | ')}`);
+
+    // --- subagent ------------------------------------------------------------------------
+    if (!isRecord(c.subagent)) fail('subagent должен быть объектом');
+    for (const key of Object.keys(c.subagent)) {
+        if (!(key in defaults.subagent)) fail(`subagent.${key}: неизвестное поле`);
+    }
+    if (typeof c.subagent.enabled !== 'boolean') fail('subagent.enabled: true | false');
+    if (!['auto', 'direct', 'subagent'].includes(c.subagent.mode)) {
+        fail('subagent.mode: auto | direct | subagent');
+    }
+    if (!['thread', 'process'].includes(c.subagent.transport)) fail('subagent.transport: thread | process');
+    if (!Number.isSafeInteger(c.subagent.maxTurns) || c.subagent.maxTurns < 1 || c.subagent.maxTurns > 64) {
+        fail('subagent.maxTurns: 1..64');
+    }
+    if (c.subagent.memoryDir !== null && (typeof c.subagent.memoryDir !== 'string' || !c.subagent.memoryDir.trim())) {
+        fail('subagent.memoryDir: непустая строка или null');
+    }
 
     // --- roles --------------------------------------------------------------------------
     if (!isRecord(c.roles)) fail('roles должен быть объектом');

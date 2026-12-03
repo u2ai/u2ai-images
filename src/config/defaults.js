@@ -336,6 +336,29 @@ export const defaults = {
         store: 'blob',
     },
 
+    // --- the sub-agent of the house -------------------------------------------------
+    /**
+     * The text work of the run is the work of the sub-agent: the roles of the pictures are
+     * the contracts it speaks.
+     *
+     * `enabled` — the sub-agent answers the roles of the pictures. `mode` — the way of the
+     * text work: `auto` (the sub-agent first, and the own client of the package when it is
+     * not there), `direct` (the own client only) or `subagent` (the sub-agent only, and
+     * the run stops when it is not there).
+     */
+    subagent: {
+        /** The sub-agent answers the roles of the pictures. */
+        enabled: true,
+        /** The way of the text work: 'auto' | 'direct' | 'subagent'. */
+        mode: 'auto',
+        /** Where the sub-agent runs: 'thread' | 'process'. */
+        transport: 'thread',
+        /** The budget of the turns of a role. */
+        maxTurns: 8,
+        /** The memory of the work of the sub-agent; null keeps it in the process. */
+        memoryDir: null,
+    },
+
     // --- roles ----------------------------------------------------------------
     /**
      * Per-role overrides. The resolution chain is

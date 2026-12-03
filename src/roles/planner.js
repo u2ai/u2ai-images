@@ -255,6 +255,8 @@ export async function planStrategy({
             name: 'strategy',
             signal,
             effort: effortFor({ config, role: 'planner' }),
+            // The contract of the role: the sub-agent of the house speaks it.
+            role: 'planner',
         });
         if (!answer.data) {
             return { strategy: fallback, source: 'default', errors: answer.errors };

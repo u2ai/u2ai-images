@@ -113,6 +113,8 @@ export async function askSvgEdits({
         name: 'edits',
         signal,
         effort: effortFor({ config, role: 'svgEditor' }),
+        // The contract of the role: the sub-agent of the house speaks it.
+        role: 'svgEditor',
     });
     if (!answer.data) {
         return { edits: [], notes: answer.errors, model: usedModel, errors: answer.errors };

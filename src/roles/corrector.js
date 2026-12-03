@@ -140,6 +140,8 @@ export async function judgeResult({
             name: 'verdict',
             signal,
             effort: effortFor({ config, role: 'corrector' }),
+            // The contract of the role: the sub-agent of the house speaks it.
+            role: 'corrector',
         });
         if (!answer.data) return { issues: [], notes: answer.errors };
         const issues = Array.isArray(answer.data.issues)

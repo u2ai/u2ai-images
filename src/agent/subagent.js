@@ -31,7 +31,7 @@
 
 import { runSubAgent } from '@u2ai/subagent';
 import { createSharedBlock, sharedAvailable } from '@u2ai/subagent/shared';
-import { IMAGE_ROLE_NAMES, IMAGES_NAMESPACE, imageNamespace } from '../roles/contracts.js';
+import { IMAGE_ROLE_NAMES, IMAGES_NAMESPACE, imageNamespace, roleContract } from '../roles/contracts.js';
 import { toolSpecs } from './tool-specs.js';
 
 /** The names of the roles the images may hand to a sub-agent. @exports */
@@ -101,6 +101,12 @@ export function createImageSpawner({
             throw new Error(`subagent: неизвестная роль «${role}» (доступны: ${IMAGE_ROLE_NAMES.join(', ')}).`);
         }
 
+        // The contract of the role: the images system knows it, and the sub-agent speaks
+        // it. The caller may name another schema — a role that answers with something of
+        // its own — and then the named one wins.
+        const contract = roleContract(role);
+        const schema = args?.schema ?? contract?.schema ?? null;
+        const schemaName = String(args?.schemaName ?? contract?.schemaName ?? 'response').trim() || 'response';
         // The tools of the images: their specifications travel with the spec, so the model
         // knows the arguments of every call.
         const specs = toolSpecs(config?.tools);
@@ -176,6 +182,15 @@ export function createImageSpawner({
                             'assets.add',
                             'assets.use',
                         ],
+                        // The contract of the role that is spoken now: the schema of the
+                        // answer of this ask, when the caller named one.
+                        roles: {
+                            [role]: {
+                                instructions: contract?.instructions ?? '',
+                                schema,
+                                schemaName,
+                            },
+                        },
                     }),
                 },
                 context: {

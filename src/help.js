@@ -74,6 +74,8 @@ Common options:
       --headless        The worker without the graphical shell.
       --ascii           The symbols of the terminal without the unicode ones.
       --dry-run         Show what would be done, without calling the API.
+      --direct          The text work through the own client of the package, without the sub-agent.
+      --subagent        The text work through the sub-agent only: the run stops without it.
   -v, --verbose         More detail about what happens.
   -h, --help            This text.
       --version         The version of the package.
