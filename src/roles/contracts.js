@@ -32,6 +32,11 @@ import { DECORATOR_INSTRUCTIONS, DECORATION_SCHEMA } from './decorator.js';
 import { PROMPT_EDITOR_INSTRUCTIONS, PROMPT_EDITOR_SCHEMA } from './prompt-editor.js';
 import { TAGGER_INSTRUCTIONS, ASSET_TAGS_SCHEMA } from '../assets/autotags.js';
 import {
+    CODE_REPAIR_INSTRUCTIONS,
+    SALVAGER_INSTRUCTIONS,
+    VIEWER_INSTRUCTIONS,
+} from './text-instructions.js';
+import {
     PLANNER_SCHEMA,
     CORRECTOR_SCHEMA,
     SVG_EDITOR_SCHEMA,
@@ -96,6 +101,25 @@ export const IMAGE_ROLES = Object.freeze({
         instructions: TAGGER_INSTRUCTIONS,
         schema: ASSET_TAGS_SCHEMA,
         schemaName: 'tags',
+    }),
+    // The three roles that answer with **text** and not with an object: the description of a
+    // picture, the repair of a program and the salvage script of an answer of the API. They
+    // have no schema — the house reads their text as it comes — but they have instructions,
+    // and the instructions are what the sub-agent speaks.
+    viewer: Object.freeze({
+        instructions: VIEWER_INSTRUCTIONS,
+        schema: null,
+        schemaName: 'description',
+    }),
+    codeRepairer: Object.freeze({
+        instructions: CODE_REPAIR_INSTRUCTIONS,
+        schema: null,
+        schemaName: 'program',
+    }),
+    salvager: Object.freeze({
+        instructions: SALVAGER_INSTRUCTIONS,
+        schema: null,
+        schemaName: 'script',
     }),
 });
 

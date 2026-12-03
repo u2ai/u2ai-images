@@ -17,7 +17,7 @@ import {
 } from '../src/roles/contracts.js';
 import { DECORATION_SCHEMA, DECORATION_KINDS } from '../src/roles/decorator.js';
 
-test('every role of the images has instructions and a schema', () => {
+test('every role of the images has instructions and a name of the answer', () => {
     assert.ok(IMAGE_ROLE_NAMES.length > 0);
     for (const name of IMAGE_ROLE_NAMES) {
         const role = IMAGE_ROLES[name];
@@ -25,7 +25,8 @@ test('every role of the images has instructions and a schema', () => {
         assert.ok(role.instructions.trim().length > 20, `the role ${name} has no instructions`);
         assert.equal(typeof role.schemaName, 'string');
         assert.ok(role.schemaName.trim().length > 0);
-        assert.equal(typeof role.schema, 'object');
+        // A role answers with an object or with text — and the role says which.
+        assert.ok(role.schema === null || typeof role.schema === 'object');
     }
 });
 
@@ -33,6 +34,8 @@ test('the schemas of the roles are strict', () => {
     // The strictness of the house: every field is required, and nothing else is allowed.
     for (const name of IMAGE_ROLE_NAMES) {
         const schema = IMAGE_ROLES[name].schema;
+        // A role that answers with text has no schema: there is nothing to structure.
+        if (!schema) continue;
         const keys = Object.keys(schema.properties ?? {});
         for (const key of keys) {
             assert.ok(schema.required.includes(key), `the role ${name}: the field ${key} is not required`);

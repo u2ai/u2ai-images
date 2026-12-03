@@ -70,6 +70,9 @@ export function makeParserInvoke(client) {
             input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: prompt }] }],
             signal,
             batchable: false,
+            // The contract of the role: the sub-agent of the house speaks it. The salvage
+            // script answers with text, and the house reads the script as it comes.
+            contract: { role: 'salvager', schema: null, schemaName: 'script' },
         });
         return answer?.output_text ?? answer?.text ?? '';
     };

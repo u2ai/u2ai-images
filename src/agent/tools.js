@@ -484,6 +484,8 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 effort: effortFor({ config }),
                 // The description is a text request of the run: it may go out as a part of a batch.
                 batchable: true,
+                // The contract of the role: the sub-agent of the house speaks it.
+                contract: { role: 'viewer', schema: null, schemaName: 'description' },
             });
             return { file: rel(source), description: client.responses.text(answer) };
         },

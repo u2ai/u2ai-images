@@ -118,6 +118,20 @@ export function withTextBridge({ client, config = null, cwd = process.cwd(), env
                         }],
                     };
                 }
+                // A role that answers with **text** and not with an object: the report of
+                // the sub-agent is the answer.
+                if (!contract.schema && answer?.report) {
+                    used = 'subagent';
+                    const text = String(answer.report);
+                    return {
+                        status: 'completed',
+                        output_text: text,
+                        output: [{
+                            type: 'message',
+                            content: [{ type: 'output_text', text }],
+                        }],
+                    };
+                }
                 // The sub-agent did not answer with the object of the contract: the run goes
                 // on with the own client, and the reason is named.
                 const reason = answer?.problems?.length
