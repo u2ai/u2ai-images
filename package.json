@@ -60,6 +60,7 @@
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@toon-format/toon": "^4.4.0",
+    "@u2ai/subagent": "file:../u2ai-subagent",
     "canvas": "^4.0.0-rc3",
     "culori": "^4.0.2",
     "gl-matrix": "^3.4.4",
