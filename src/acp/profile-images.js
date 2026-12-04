@@ -26,6 +26,7 @@
 
 import { toolSpecs } from '../agent/tool-specs.js';
 import { createProfile } from './profile.js';
+import { acpInputParts } from './protocol.js';
 
 /**
  * The modes of the images: the ways the agent may work.
@@ -171,6 +172,16 @@ export function createImagesProfile({
             signal,
             onEvent,
         });
+        // The части промпта — в форме модели. The мост живёт в протоколе:
+        // `acpInputParts` превращает блок редактора в `input_image` или
+        // `input_text`, и субагент видит картинку как картинку.
+        const modelParts = acpInputParts(parts);
+        // The слова: у картинки нет текста, и она не должна потеряться в заметках.
+        const words = modelParts
+            .filter((part) => part.type === 'input_text')
+            .map((part) => part.text)
+            .filter(Boolean)
+            .join('\n');
         try {
             const answer = await spawner({
                 role,
@@ -178,7 +189,10 @@ export function createImagesProfile({
                 task: goal,
                 reason: 'The editor asked for it.',
                 files: [],
-                notes: parts.map((part) => part?.text ?? '').filter(Boolean).join('\n'),
+                notes: words,
+                // The картинки идут в субагента **как части**: у него есть
+                // `spec.context.parts`, и картинка должна быть в запросе, а не в тексте.
+                parts: modelParts,
             });
             const text = typeof answer === 'string' ? answer : String(answer?.report ?? '');
             const stopped = answer?.stopped === 'failed' ? 'refusal' : 'end_turn';

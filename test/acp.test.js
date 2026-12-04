@@ -119,6 +119,55 @@ test('a sub-agent that failed is told as a refusal', async () => {
     assert.equal(answer.stopReason, 'refusal');
 });
 
+test('the picture of the prompt goes to the sub-agent as a picture', async () => {
+    const asked = [];
+    const profile = createImagesProfile({
+        config: null,
+        cwd: root,
+        spawn: async (args) => {
+            asked.push(args);
+            return { report: 'done', stopped: 'completed' };
+        },
+    });
+    await profile.ask({
+        prompt: 'what is on the picture?',
+        // The блок редактора — в форме протокола.
+        parts: [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }],
+        session: { mode: 'ask' },
+    });
+    assert.equal(asked.length, 1);
+    // The картинка едет как картинка, а не как текст.
+    const parts = asked[0].parts ?? [];
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].type, 'input_image');
+    assert.match(parts[0].image_url, /^data:image\/png;base64,/);
+});
+
+test('the words of the prompt go to the sub-agent as notes', async () => {
+    const asked = [];
+    const profile = createImagesProfile({
+        config: null,
+        cwd: root,
+        spawn: async (args) => {
+            asked.push(args);
+            return { report: 'done', stopped: 'completed' };
+        },
+    });
+    await profile.ask({
+        prompt: 'look at it',
+        parts: [
+            { type: 'text', text: 'the logo of the project' },
+            { type: 'image', mimeType: 'image/png', data: 'AAAA' },
+        ],
+        session: { mode: 'ask' },
+    });
+    // The задание — в goal, слова блока — в заметках.
+    assert.match(asked[0].goal, /look at it/);
+    assert.match(asked[0].notes, /the logo of the project/);
+    // The картинка — частью, а не словом.
+    assert.ok(!(asked[0].notes ?? '').includes('data:image'));
+});
+
 test('an empty ask is answered without a call of the sub-agent', async () => {
     let called = 0;
     const profile = createImagesProfile({

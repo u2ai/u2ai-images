@@ -101,6 +101,8 @@ export function parseArgv(argv) {
             'batch-fetch': { type: 'boolean', default: false },
             direct: { type: 'boolean', default: false },
             subagent: { type: 'boolean', default: false },
+            // The форма ответа команды `b64`: url | base64 | bytes.
+            as: { type: 'string' },
             verbose: { type: 'boolean', short: 'v', default: false },
             help: { type: 'boolean', short: 'h', default: false },
             version: { type: 'boolean', default: false },
@@ -156,6 +158,8 @@ export function parseArgv(argv) {
         rows: parsed.values.rows ?? null,
         cols: parsed.values.cols ?? null,
         mode: parsed.values.mode ?? null,
+        // The форма ответа команды `b64`: url | base64 | bytes.
+        as: parsed.values.as ?? null,
         color: parsed.values.color ?? null,
         layout: parsed.values.layout ?? null,
         frame: parsed.values.frame ?? null,

@@ -31,6 +31,7 @@ export const COMMANDS = Object.freeze([
     { name: 'draw', summary: 'Draw a picture locally: shapes and text, without a model.', usage: 'ai-image draw <drawing.json>' },
     { name: 'filter', summary: 'The local filters of a picture: blur, sharpen, colours, grey.', usage: 'ai-image filter <file> --filter blur|sharpen|modulate|grayscale' },
     { name: 'info', summary: 'Tell what a picture is: format, frame, alpha, weight.', usage: 'ai-image info <file>' },
+    { name: 'b64', summary: 'The bytes of a picture as a data URL — so a model can see it.', usage: 'ai-image b64 <file> [--mode url|base64|bytes]' },
     { name: 'purpose', summary: 'Show the purpose map and the model each purpose resolves to.', usage: 'ai-image purpose [--list]' },
     { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>]' },
     { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|use|tag|rm|restore|purge|tags|path' },
