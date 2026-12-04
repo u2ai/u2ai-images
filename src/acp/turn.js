@@ -109,6 +109,30 @@ export function acpPromptText(prompt) {
 }
 
 /**
+ * The arguments of a call as the protocol wants them: an object.
+ *
+ * The house gives the arguments of a call as a text — the model writes them as a JSON
+ * text. The protocol wants the value as it is, so the text is read as JSON when it is
+ * JSON, and stays a text when it is not.
+ *
+ * @param {unknown} value
+ * @returns {unknown}
+ * @ai.hint pure
+ */
+export function acpRawInput(value) {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== 'string') return value;
+    const text = value.trim();
+    if (!text) return null;
+    if (text.startsWith('{') || text.startsWith('[')) {
+        try {
+            return JSON.parse(text);
+        } catch { /* the text is not JSON: it stays a text */ }
+    }
+    return value;
+}
+
+/**
  * Run a turn.
  *
  * @param {{ session: object, prompt: object[], signal: AbortSignal|null, profile: object,
@@ -127,6 +151,7 @@ export async function runAcpTurn({
     requestPermission = null,
     update,
     history = null,
+    subagents = null,
 } = {}) {
     const { text, parts } = acpPromptText(prompt);
     const messageId = acpMessageId('msg_agent');
@@ -178,6 +203,19 @@ export async function runAcpTurn({
         }
         if (kind === 'tool.call.start') {
             const toolCallId = String(event.callId ?? event.id ?? acpMessageId('call'));
+            // The вызов мог быть объявлен уже — из потока модели и из `runTool`. Два
+            // объявления одного вызова редактор увидит как два вызова, поэтому второе
+            // дополняет первое, а не начинает новое.
+            if (toolCalls.has(toolCallId)) {
+                if (event.rawInput !== undefined && event.rawInput !== null) {
+                    notify({
+                        sessionUpdate: 'tool_call_update',
+                        toolCallId,
+                        rawInput: acpRawInput(event.rawInput),
+                    });
+                }
+                return;
+            }
             toolCalls.set(toolCallId, toolCallId);
             notify({
                 sessionUpdate: 'tool_call',
@@ -186,7 +224,40 @@ export async function runAcpTurn({
                 title: String(event.title ?? event.name ?? 'a tool'),
                 kind: acpKindOf(event.category),
                 status: 'pending',
-                ...(event.rawInput !== undefined ? { rawInput: event.rawInput } : {}),
+                ...(event.rawInput !== undefined && event.rawInput !== null
+                    ? { rawInput: acpRawInput(event.rawInput) }
+                    : {}),
+            });
+            return;
+        }
+        if (kind === 'tool.args.done') {
+            // The аргументы приходят после начала вызова: дополняем его тем, что агент
+            // собирается сделать. The редактор показывает это в карточке вызова.
+            const toolCallId = String(event.callId ?? '');
+            if (!toolCallId) return;
+            // The вызов уже объявлен — дополняем его, а не создаём второй.
+            if (toolCalls.has(toolCallId)) {
+                notify({
+                    sessionUpdate: 'tool_call_update',
+                    toolCallId,
+                    ...(event.arguments !== undefined && event.arguments !== null
+                        ? { rawInput: acpRawInput(event.arguments) }
+                        : {}),
+                });
+                return;
+            }
+            // The вызов не объявлен — значит, поток молчал о нём. Тогда объявляем.
+            toolCalls.set(toolCallId, toolCallId);
+            notify({
+                sessionUpdate: 'tool_call',
+                toolCallId,
+                ...(event.name ? { name: String(event.name) } : {}),
+                title: String(event.name ?? 'a tool'),
+                kind: acpKindOf(event.category),
+                status: 'pending',
+                ...(event.arguments !== undefined && event.arguments !== null
+                    ? { rawInput: acpRawInput(event.arguments) }
+                    : {}),
             });
             return;
         }
@@ -221,6 +292,35 @@ export async function runAcpTurn({
                 messageId,
                 content: acpText(String(event.message ?? event.error ?? 'the work failed')),
             });
+            return;
+        }
+        // The life of a sub-agent: the house delegates, and the protocol shows the child
+        // as a session of its own.
+        if (kind === 'subagent.start') {
+            if (!subagents) return;
+            // The id of the child: роль, имя и время — так ребёнка узнают и его события,
+            // и его состояние.
+            const childId = String(event.childId ?? event.to ?? '');
+            const child = subagents.announce({
+                // The `homeId` — id ребёнка в доме: по нему приходят его события и по
+                // нему его отменяют.
+                id: childId,
+                homeId: childId,
+                title: String(event.to ?? 'Sub-agent'),
+                description: String(event.task ?? ''),
+            });
+            if (!child) return;
+            // The parent told the child what to do: that is a message of the parent, and it
+            // goes into the transcript of the child — not as a message of the user.
+            subagents.message(child.sessionId, [acpText(String(event.task ?? ''))]);
+            return;
+        }
+        if (kind === 'subagent.done') {
+            if (!subagents) return;
+            const childId = String(event.childId ?? event.to ?? '');
+            const child = subagents.get(subagents.idFor?.(childId) ?? childId);
+            if (!child) return;
+            subagents.state(child.sessionId, 'idle', event.ok === false ? 'error' : 'end_turn');
         }
     };
 
