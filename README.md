@@ -70,6 +70,7 @@ stays the same (`--json` prints one json object per line on stdout).
 | `compare` | Compare pictures: a sheet and a difference map. |
 | `assets` | The library of the assets of the house: add a file, find one, take one out. |
 | `info` | Tell what a picture is: format, frame, alpha, weight. |
+| `b64` | The bytes of a picture as a data URL — the way a model can see it. |
 | `purpose` | Show the purpose map and the model each purpose resolves to. |
 | `process` | Run the agentic pipeline over a task (plan → make → check → note). |
 | `config` | Create, show or locate the configuration. |
@@ -715,6 +716,35 @@ in, which is what a drawing has to match. An animation answers with its frames, 
 and the number of the repeats.
 
 The switch is `tools.image_size` in the config, like every other tool of the house.
+
+### The bytes of a picture, for a model that reads
+
+A model cannot read a file: it reads **bytes**. The house gives it the bytes of a picture
+as an image part of the request — not as a path, and not as a wall of characters in the
+prompt.
+
+The command `b64` gives the same bytes in a form that any tool can carry: a **data URL**.
+
+```bash
+ai-image b64 logo.png
+# → data:image/png;base64,iVBORw0KGgo...
+
+ai-image b64 logo.png --as base64   # only the payload
+ai-image b64 logo.png --as bytes     # the type and the size, without the payload
+```
+
+Why a data URL and not the bare base64:
+
+- it names the type of the file, so the house knows that the bytes are a picture and not
+  a word of text;
+- the house **recognizes** it: a data URL in the answer of a tool is cut out of the text
+  and given to the model as what it is — as an image, as a file, as a text. So a model
+  that reads such a URL **sees the picture**, and the request does not grow by the size
+  of the picture;
+- it travels anywhere: a path cannot travel, a data URL can.
+
+The type of the picture is taken from the **bytes**, not from the name of the file: a
+`.png` that holds a jpeg is a jpeg.
 
 ### WebCodecs
 
