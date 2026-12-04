@@ -904,6 +904,34 @@ const raw = await library.call('images.generate', [{ prompt: 'a cat', n: 2 }]);
 The facility is named like a library, but it is not one: the function behind it lives in the
 parent, so the call travels back there over the same protocol the tool calls use.
 
+### The data URLs of a message
+
+The images speak the rule of the house now: a data URL in the text is cut out and given to
+the model as what it is.
+
+| What was in the text | What goes into the request |
+|---|---|
+| `data:image/png;base64,…` | an image part (`input_image`) — the model sees the picture |
+| `data:image/svg+xml;base64,…` | a **text part** with the document itself — SVG is XML, and a model cannot draw from an SVG given as an image |
+| `data:application/pdf;base64,…` | a file part (`input_file`) |
+| `data:text/plain,…` | a text part (`input_text`) |
+
+And three rules that keep the context clean:
+
+- **The same bytes come back once** — a picture that is in the text twice is one picture for
+  the model;
+- **the noise is replaced by a note** — a font in base64, an inline source-map, a piece of
+  CSS:
+
+  ```text
+  [inline font/woff2 omitted: 650 B of base64 — the model does not read it]
+  ```
+
+- **the huge assets are replaced by a note** — an asset over four megabytes is named and
+  measured instead of being sent.
+
+A picture is **not** noise: the model sees it, and it is worth every byte.
+
 The realm has no `process`, no `require` and no network, and it cannot load a module at all: the
 libraries are reached by name and by member, over a facade that carries data both ways and
 nothing else. A native object stays on this side of the border and the program holds an
