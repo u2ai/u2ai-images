@@ -10,6 +10,7 @@
  */
 
 import { ApiError, bodyStatus } from '../openai/errors.js';
+import { MAX_ASSET_BYTES, assetPart, scrubDataUrls, scrubItems } from '../shared/data-urls.js';
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -20,6 +21,11 @@ const isRecord = (value) => value !== null && typeof value === 'object' && !Arra
  * forced tool choice. The tool choice of the fallback path is
  * `{ type: 'image_generation' }` — the host must run the picture tool instead of answering
  * with text.
+ *
+ * The input goes through the house: the data URLs are cut out of it and given to the
+ * model as what they are — a picture, a document, a file. The same bytes come back once,
+ * and the fonts and the source-maps are replaced by a short note.
+ *
  * @param {{ model?: string|null, instructions?: string|null, input?: unknown, tools?: object[]|null,
  *   toolChoice?: unknown, store?: boolean, stream?: boolean, text?: object|null,
  *   effort?: string|null, summary?: string|null }} [params]
@@ -31,7 +37,35 @@ export function buildResponsesBody({
 } = {}) {
     const body = { model };
     if (instructions) body.instructions = instructions;
-    body.input = input ?? '';
+    // The input goes through the house: the data URLs are cut out and given to the model as
+    // what they are. The same bytes come back once, and the noise is replaced by a note.
+    if (Array.isArray(input)) {
+        const scrubbed = scrubItems(input, { maxAssetBytes: MAX_ASSET_BYTES });
+        body.input = scrubbed.items;
+        const assets = scrubbed.assets.map((asset) => assetPart(asset)).filter(Boolean);
+        if (assets.length) {
+            body.input = [
+                ...body.input,
+                {
+                    role: 'user',
+                    content: [
+                        { type: 'input_text', text: 'The data of the messages above is attached here: it travels as itself, not as text.' },
+                        ...assets,
+                    ],
+                },
+            ];
+        }
+    } else if (typeof input === 'string' && input.includes('data:')) {
+        const scrubbed = scrubDataUrls(input, { maxAssetBytes: MAX_ASSET_BYTES });
+        const content = [];
+        if (scrubbed.text.trim()) content.push({ type: 'input_text', text: scrubbed.text });
+        for (const part of scrubbed.assets.map((asset) => assetPart(asset)).filter(Boolean)) {
+            content.push(part);
+        }
+        body.input = content.length ? [{ role: 'user', content }] : input;
+    } else {
+        body.input = input ?? '';
+    }
     if (Array.isArray(tools) && tools.length) body.tools = tools;
     if (toolChoice) body.tool_choice = toolChoice;
     if (store) body.store = true;
