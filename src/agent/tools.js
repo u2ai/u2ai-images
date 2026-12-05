@@ -34,6 +34,7 @@ import {
 } from '../image/tools.js';
 import { applyGeneratedAlphaMask } from '../image/alpha.js';
 import { applyFilter } from '../image/filters.js';
+import { enhancePicture } from '../image/enhance.js';
 import { vectorizePicture } from '../image/vectorize.js';
 import { editSvgDocument, tidySvgAsset } from '../roles/svg-editor.js';
 import { drawSvgDocument } from '../roles/svg-drawer.js';
@@ -205,6 +206,39 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 files.push(rel(target));
             }
             return { files, model: answer.model ?? null, route: answer.route ?? null };
+        },
+
+        /**
+         * Enlarge a picture with the model of the house.
+         * @param {{ input: string, output?: string, scale?: number, model?: string|null }} args
+         * @returns {Promise<object>}
+         */
+        async enhance_image(args = {}) {
+            const source = await abs(args.input);
+            const asked = args.output
+                ? args.output
+                : path.join(assetsOf(), `ai-image-enhanced.png`);
+            const target = await abs(asked, { forWrite: true });
+            const result = await enhancePicture({
+                client,
+                config,
+                input: source,
+                output: target,
+                scale: args.scale ?? 2,
+                model: args.model ?? null,
+                format: 'png',
+                cwd,
+                engine,
+                maxBytes,
+                signal,
+            });
+            return {
+                file: rel(target),
+                width: result.width,
+                height: result.height,
+                model: result.model,
+                input: `${result.geometry.input.width}x${result.geometry.input.height}`,
+            };
         },
 
         /**

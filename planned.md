@@ -602,10 +602,49 @@ image-инструменты (`generate_image`, `edit_image`, `crop_image`, `spl
 
 ---
 
+## 11.1. Увеличение с моделью (`enhance`)
+
+Отдельная функция AI-апскейла: картинка увеличивается **моделью** (с улучшением
+детализации), а не ресемплингом. `resize` меняет размер локально — пиксели пересчитываются;
+`enhance` просит модель нарисовать ту же картинку крупнее, с деталями, которые
+проявляются при увеличении.
+
+- [x] `src/image/enhance.js` — **геометрия прогона** (чистые функции + работа с
+      пикселями):
+      - `upscaleGeometry(size, {scale, minPixels, padMultiple})` — четыре шага пайплайна
+        строго по порядку: (1) minimal pixels — исходник ниже пола enlarges локально,
+        коэффициент меньшей стороны, обе стороны растут пропорционально; (2) padding —
+        кадр картинки встаёт на сетку модели (кратно 16), картинка масштабируется на сетку,
+        а не дополняется пустым полем; (3) upscale — модель просят кадр × фактор;
+        (4) unpadding — ответ приводится к кадру результата;
+      - `upscaleGeometryFor(size, {model, ...})` — геометрия под конкретную модель: пол
+        пола модели (`minPixels`), сетка из профиля, проверка лимитов (`maxEdge`,
+        `maxPixels`, `maxRatio`) с самым большим подходящим фактором в сообщении;
+      - `prepareEnhanceInput(frame, geometry)` — картинка на своём кадре для модели;
+      - `bringAnswerToFrame(raw, geometry)` — ответ приводится к кадру результата;
+      - `enhancePicture({client, input, output, scale, model, ...})` — весь прогон.
+- [x] **Инвариант прогона.** Кадр, который уходит в модель, уже законен для неё (на
+      сетке и выше пола) — иначе клиент сам допишет padding и обрежет ответ по его доле,
+      и геометрия прогона потерялась бы в обрезке.
+- [x] Модель просят **увеличенный** кадр (`кадр × фактор`), а не кадр входа: модель,
+      которой заказали кадр её входа, перерисует картинку в этом кадре, и увеличение
+      будет копией исходника.
+- [x] `src/commands/enhance.js` — команда `ai-image enhance <file> [--scale <n>]`
+      (`--dry-run`, `--json`, `--out`), модель — из purpose `upscale`.
+- [x] `src/agent/tools.js` + `src/agent/tool-specs.js` — инструмент `enhance_image`
+      (выключатель `image_enhance` в `config.tools`), в списке воркера `IMAGE_TOOLS`.
+- [x] Флаг `--scale` в `src/cli.js`; команда в таблице `src/help.js` и в README.
+- [x] Тесты: `test/enhance.test.js` — геометрия по шагам (пример 40×100 ×4 → 256×640),
+      padding на сетку (65×160 → 80×160), пол модели поднимает исходник, отказ по
+      лимитам модели до запроса, приведение ответа к кадру, запись файла, регистрация
+      команды и инструмента.
+
+---
+
 ## 12. CLI `ai-image` и рендерер
 
 - [x] `src/cli.js` — разбор команды (`generate|edit|vectorize|decorate|crop|pad|
-      fit|resize|trim|split|alpha|background|compare|info|purpose|process|config`),
+      fit|resize|enhance|trim|split|alpha|background|compare|info|purpose|process|config`),
       общие флаги, `--dry-run`, `--json`, маршрутизация в `src/commands/*`.
 - [x] `src/cli/renderer.js` — события и живой вывод: «модель · кадр · формат →
       каталог», прогресс по частям, итоговый список файлов; в не-TTY — плоский
@@ -636,6 +675,7 @@ image-инструменты (`generate_image`, `edit_image`, `crop_image`, `spl
       | `test/raster.test.js` | sharp/canvas/magick: кроп, trim, pad, split, scale |
       | `test/alpha.test.js` | альфа-канал и снятие фона |
       | `test/tools.test.js` | crop/pad/fit/resize/trim/split/compare, sink |
+      | `test/enhance.test.js` | геометрия увеличения (minimal pixels → padding → upscale → unpadding), отказ по лимитам модели, регистрация команды и инструмента |
       | `test/commands.test.js` | команды, их отчёты и отказы |
       | `test/roles.test.js` | planner/processor/corrector/learner/decorator |
       | `test/cli.test.js` | разбор аргументов, `--dry-run`, `--json`, коды выхода |

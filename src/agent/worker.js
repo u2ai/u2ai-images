@@ -39,6 +39,7 @@ export const IMAGE_TOOLS = Object.freeze([
     'pad_image',
     'fit_image',
     'alpha_image',
+    'enhance_image',
     'vectorize_image',
     'filter_image',
     'edit_svg',

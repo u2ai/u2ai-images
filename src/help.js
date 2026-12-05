@@ -23,6 +23,7 @@ export const COMMANDS = Object.freeze([
     { name: 'pad', summary: 'Extend the canvas to a frame, without touching the picture.', usage: 'ai-image pad <file> --width <n> --height <n> [--color <css>]' },
     { name: 'fit', summary: 'Fit a picture into a frame.', usage: 'ai-image fit <file> --width <n> --height <n> [--mode contain|cover|fill]' },
     { name: 'resize', summary: 'Change the size of a picture.', usage: 'ai-image resize <file> [--width <n>] [--height <n>]' },
+    { name: 'enhance', summary: 'Enlarge a picture with the model: more detail, same picture.', usage: 'ai-image enhance <file> [--scale <n>]' },
     { name: 'trim', summary: 'Cut the uniform or transparent edges off.', usage: 'ai-image trim <file> [--fuzz <n>]' },
     { name: 'split', summary: 'Cut a picture into a grid of tiles.', usage: 'ai-image split <file> --rows <n> --cols <n>' },
     { name: 'alpha', summary: 'Build a real alpha channel for a picture.', usage: 'ai-image alpha <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--attempts <n>]' },
@@ -143,6 +144,7 @@ Local options:
       --width <n> --height <n>  Frame of the result.
       --max-side <n>    The longest side of the result.
       --factor <n>      How many times bigger the result is.
+      --scale <n>       How many times bigger the model is asked to draw the picture (enhance).
       --trim            Cut the uniform or transparent edges off.
       --fuzz <n>        How far a color may differ and still be the same edge (0-255).
       --transparent-only  Trim only the transparent edges.
@@ -217,6 +219,7 @@ Examples:
   ai-image crop photo.png --x 10 --y 20 --width 640 --height 480 --out cut.png
   ai-image trim photo.png --transparent-only --out tight.png
   ai-image fit photo.png --width 1200 --height 800 --mode cover
+  ai-image enhance photo.png --scale 2                a bigger picture with more detail
   ai-image background logo.png --out logo-cut.png
   ai-image background bishop.png --subject "chess bishop" --out bishop.png
   ai-image compare before.png after.png --mode both --labels

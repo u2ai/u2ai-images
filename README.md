@@ -63,6 +63,7 @@ stays the same (`--json` prints one json object per line on stdout).
 | `pad` | Extend the canvas to a frame without touching the picture. |
 | `fit` | Fit a picture into a frame (`contain`, `cover`, `fill`). |
 | `resize` | Change the size of a picture. |
+| `enhance` | Enlarge a picture with the model: the same picture, bigger, with more detail. |
 | `trim` | Cut the uniform or transparent edges off. |
 | `split` | Cut a picture into a grid of tiles. |
 | `alpha` | Build a real alpha channel for a picture. |
@@ -296,6 +297,34 @@ ai-image generate "a landing hero" --purpose generate
 ```
 
 An explicitly configured `imageModel` always wins over the purpose routing.
+
+### The enlargement
+
+`resize` changes the size of a picture locally — the pixels are resampled, and a big picture
+stays a big picture. `enhance` asks the model instead: the picture is drawn again, bigger,
+with the detail the enlargement reveals. The content, the composition and the proportions
+stay as they are.
+
+```bash
+ai-image enhance photo.png --scale 2      # the picture, twice as big, with more detail
+ai-image enhance photo.png --scale 4      # and four times as big
+```
+
+The frame of the run is worked out before anything is paid for:
+
+1. **the minimal pixels** — a source below the floor of the model is enlarged locally
+   first, because a model that gets a tiny picture answers a tiny picture with noise;
+2. **the padding** — the frame of the picture is put on the grid the model draws on;
+3. **the upscale** — the model is asked for the frame of the picture times the factor;
+4. **the unpadding** — the answer is brought back to that frame.
+
+The step that decides the result is the third one: the model is asked for the *bigger*
+frame, not for the frame of the input. A model that is asked for the frame of its input
+redraws the picture in that frame, and the enlargement would be a copy of the source.
+
+A factor that does not fit the model — its longest side, its pixel ceiling or its shape —
+is refused before the request, and the biggest factor that does fit is named in the
+message. Nothing is paid for a frame the model would refuse.
 
 ## Configuration
 

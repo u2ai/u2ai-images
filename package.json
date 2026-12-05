@@ -1,5 +1,5 @@
 {
-  "name": "@u2ai/images",
+  "name": "@u2ai/image",
   "version": "0.3.0-alpha",
   "description": "AI image processor: generation, editing, advanced sizing, cropping, padding, alpha and background work over OpenAI-compatible backends.",
   "type": "module",

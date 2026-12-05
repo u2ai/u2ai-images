@@ -134,6 +134,25 @@ const OWN_TOOL_SPECS = Object.freeze({
         required: ['input', 'width', 'height'],
         roles: [],
     },
+    enhance_image: {
+        configKey: 'image_enhance',
+        description: 'Enlarge a picture with the model: the same picture, bigger, with the detail '
+            + 'the enlargement reveals. The proportions and the content stay as they are — the '
+            + 'model is paid for this one, unlike a plain resize.',
+        parameters: {
+            type: 'object',
+            properties: {
+                input: str('Path of the source picture.'),
+                output: str('Path of the written file. Empty = the assets of the run.'),
+                scale: int('How many times bigger the picture is drawn: 2, 3 or 4. Default 2.'),
+                model: str('The model of the enlargement. Empty = the model of the purpose.'),
+            },
+            required: ['input'],
+            additionalProperties: false,
+        },
+        required: ['input'],
+        roles: [],
+    },
     alpha_image: {
         configKey: 'image_alpha',
         description: 'Build a real alpha channel for a picture.',

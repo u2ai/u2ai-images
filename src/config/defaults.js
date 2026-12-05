@@ -136,6 +136,8 @@ export const defaults = {
         image_fit: true,
         /** Build a real alpha channel for a picture. */
         image_alpha: true,
+        /** Enlarge a picture with the model. */
+        image_enhance: true,
         /** Trace a raster into an SVG document, and edit and tidy the document. */
         image_vectorize: true,
         /** The local filters of a picture: blur, sharpen, colours, grey. */
