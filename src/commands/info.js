@@ -15,7 +15,7 @@ import { pictureInfo } from '../image/tools.js';
 import { clearedShare, hasRealAlpha, softShare } from '../image/alpha.js';
 import { rasterIsOpaque } from '../image/raster.js';
 import { purposeModels, resolvePurposeModel } from '../model/purpose.js';
-import { detectMediaMime, readAnimationInfo } from '../media/image-size.js';
+import { detectMediaMime, readAnimationInfo } from '@u2ai/shared/media-image-size';
 import { engineOf, reportResult, usageError } from './common.js';
 
 /**

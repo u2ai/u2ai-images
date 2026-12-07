@@ -18,7 +18,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { HELP, commandNames } from '../help.js';
 import { parseArgv } from '../cli.js';
-import { createTuiApp } from './app.js';
+import { createTuiApp } from '@u2ai/shared/tui-app';
 import { WORKER_PATH } from './worker-client.js';
 
 const require = createRequire(import.meta.url);
@@ -95,6 +95,9 @@ export async function mainTui(argv = []) {
         cwd: process.cwd(),
         env: process.env,
         ascii: Boolean(parsed.flags.ascii),
+        // **The worker belongs to the package**: the shell of the house is the same
+        // everywhere, and the worker it watches is not.
+        worker: WORKER_PATH,
     });
     const result = await app.run();
     for (const item of result.outputs ?? []) {

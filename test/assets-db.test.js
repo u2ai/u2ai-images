@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ASSETS_SCHEMA_VERSION, ftsQuery, openAssetsDb, tagsToText } from '../src/assets/db.js';
+import { ASSETS_SCHEMA_VERSION, ftsQuery, openAssetsDb, tagsToText } from '@u2ai/shared/assets-db';
 
 test('the index takes an asset and gives it back', () => {
     const db = openAssetsDb({ file: ':memory:', dir: ':memory:' });

@@ -19,7 +19,7 @@ import {
     readBlob,
     removeBlob,
     storeBlob,
-} from '../src/assets/blobs.js';
+} from '@u2ai/shared/assets-blobs';
 
 /**
  * A home of the library in a temporary directory.

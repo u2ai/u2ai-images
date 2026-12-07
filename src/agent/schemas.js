@@ -236,7 +236,7 @@ export const SVG_DRAWER_SCHEMA = object({
  * The schema lives in `assets/autotags` — with the module that asks for it — so the copy of
  * the module in the other packages of the house carries its own schema with it.
  */
-import { ASSET_TAGS_SCHEMA } from '../assets/autotags.js';
+import { ASSET_TAGS_SCHEMA } from '@u2ai/shared/assets-autotags';
 
 export { ASSET_TAGS_SCHEMA };
 

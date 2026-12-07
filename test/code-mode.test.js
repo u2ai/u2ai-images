@@ -13,7 +13,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 
-import { createCodeModeRunner, codeModeBudgetFor } from '../src/agent/code-mode.js';
+import { createCodeModeRunner, codeModeBudgetFor } from '@u2ai/shared/agent-code-mode';
 import { runCodeModeWorker } from '@u2ai/shared/code-mode';
 import { libraryCatalog } from '@u2ai/shared/code-libraries';
 import { TOOL_SPECS, TOOL_NAMES, toolSpecs, configKeyFor, toolEnabled } from '../src/agent/tool-specs.js';

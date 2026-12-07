@@ -20,8 +20,8 @@ import {
     pictureSize,
     pictureSizes,
     formatSize,
-} from '../src/media/image-size.js';
-import { mediaSize } from '../src/media/tools.js';
+} from '@u2ai/shared/media-image-size';
+import { mediaSize } from '@u2ai/shared/media-tools';
 
 /**
  * A temporary directory that cleans itself up.

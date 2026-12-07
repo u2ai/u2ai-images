@@ -19,10 +19,10 @@
  * @ai.hint keep
  */
 
-import { createAcpServer } from '../acp/server.js';
-import { createSessionStore } from '../acp/session.js';
-import { createAcpHouse } from '../acp/house.js';
-import { startAcpStdio } from '../acp/stdio.js';
+import { createAcpServer } from '@u2ai/shared/acp-server';
+import { createSessionStore } from '@u2ai/shared/acp-session';
+import { createAcpHouse } from '@u2ai/shared/acp-house';
+import { startAcpStdio } from '@u2ai/shared/acp-stdio';
 import { createImagesProfile } from '../acp/profile-images.js';
 
 /**

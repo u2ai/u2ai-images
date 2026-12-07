@@ -41,17 +41,17 @@ import { drawSvgDocument } from '../roles/svg-drawer.js';
 import { vectorModelFor } from '../model/vector.js';
 import { sniffImage } from '../openai/images.js';
 import { effortFor } from './effort.js';
-import { resolveInside } from '../access/paths.js';
+import { resolveInside } from '@u2ai/shared/access-paths';
 import { writeFileAtomic } from '@u2ai/shared/house';
 import { toolSpecs } from './tool-specs.js';
-import { createCodeModeRunner } from './code-mode.js';
-import { repairProgram } from './code-repair.js';
+import { createCodeModeRunner } from '@u2ai/shared/agent-code-mode';
+import { repairProgram } from '@u2ai/shared/code-repair';
 import { accessFacilities, accessFacilityDescriptions } from '@u2ai/shared/facility';
-import { createAccess } from '../access/index.js';
-import { assetTools } from '../assets/tools.js';
-import { mediaSize } from '../media/tools.js';
-import { mediaDecode, mediaFrames, mediaInfo } from '../media/code-media.js';
-import { detectMediaMime, readAnimationInfo } from '../media/image-size.js';
+import { createAccess } from '@u2ai/shared/access';
+import { assetTools } from '@u2ai/shared/assets-tools';
+import { mediaSize } from '@u2ai/shared/media-tools';
+import { mediaDecode, mediaFrames, mediaInfo } from '@u2ai/shared/media-code';
+import { detectMediaMime, readAnimationInfo } from '@u2ai/shared/media-image-size';
 
 export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
 

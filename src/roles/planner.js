@@ -180,7 +180,7 @@ export async function findInLibrary({ config = null, task = '', cwd = process.cw
     if (config?.assets?.enabled === false) return null;
     const words = libraryWords(task);
     if (!words.length) return null;
-    const { assetTools } = await import('../assets/tools.js');
+    const { assetTools } = await import('@u2ai/shared/assets-tools');
     const library = assetTools({ cwd, config });
     for (const word of words) {
         try {

@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MEDIA_NAMES, MEDIA_FUNCTIONS, mediaDecode, mediaInfo, mediaFrames } from '../src/media/code-media.js';
+import { MEDIA_NAMES, MEDIA_FUNCTIONS, mediaDecode, mediaInfo, mediaFrames } from '@u2ai/shared/media-code';
 
 /**
  * A PNG of the given size, made by sharp.

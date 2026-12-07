@@ -30,7 +30,7 @@ import { SVG_EDITOR_INSTRUCTIONS } from './svg-editor.js';
 import { SVG_DRAWER_INSTRUCTIONS } from './svg-drawer.js';
 import { DECORATOR_INSTRUCTIONS, DECORATION_SCHEMA } from './decorator.js';
 import { PROMPT_EDITOR_INSTRUCTIONS, PROMPT_EDITOR_SCHEMA } from './prompt-editor.js';
-import { TAGGER_INSTRUCTIONS, ASSET_TAGS_SCHEMA } from '../assets/autotags.js';
+import { TAGGER_INSTRUCTIONS, ASSET_TAGS_SCHEMA } from '@u2ai/shared/assets-autotags';
 import { VISION_INSTRUCTIONS } from '@u2ai/shared/vision';
 import {
     CODE_REPAIR_INSTRUCTIONS,

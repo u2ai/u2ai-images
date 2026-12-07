@@ -40,7 +40,7 @@
 
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { detectMediaMime } from '../media/image-size.js';
+import { detectMediaMime } from '@u2ai/shared/media-image-size';
 import { usageError } from './common.js';
 
 /** The modes of the команды. */

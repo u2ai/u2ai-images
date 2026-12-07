@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, bodyStatus } from './errors.js';
-import { createHttp, readBody } from './http.js';
+import { createHttp, readBody } from '@u2ai/shared/openai-http';
 import { setImageDiagnostics } from './diagnostics.js';
 import { diagnosticsDir } from '../config/paths.js';
 import {
@@ -491,6 +491,10 @@ export function mergeFrames(a, b) {
  */
 export async function createClient({ config, env = process.env, signal = null, onEvent = null, raster = null, batch = null } = {}) {
     const transport = createHttp({
+        // **The error of the API belongs to the package**, and so does the name of the
+        // program in the header: the transport of the house is one, the words are ours.
+        ApiError,
+        userAgent: 'ai-image (node)',
         idleTimeoutMs: Number.isSafeInteger(config?.timeoutMs) ? config.timeoutMs : 120_000,
         connectTimeoutMs: 30_000,
     });

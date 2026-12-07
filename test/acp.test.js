@@ -16,17 +16,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createImagesProfile, IMAGES_MODES } from '../src/acp/profile-images.js';
-import { ACP_PROTOCOL_VERSION } from '../src/acp/protocol.js';
+import { ACP_PROTOCOL_VERSION } from '@u2ai/shared/acp-protocol';
 import { IMAGE_ROLE_NAMES } from '../src/roles/contracts.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
-const server = path.resolve(root, '..', 'u2ai-server');
+const shared = path.resolve(root, '..', 'u2ai-shared', 'src', 'acp');
 
 /** The files of the protocol that the house shares. */
 const VENDORED = [
@@ -53,14 +53,20 @@ async function hashOf(file) {
     return createHash('sha256').update(bytes).digest('hex');
 }
 
-test('the files of the protocol are the files of the server, byte for byte', async () => {
-    const drifted = [];
+test('the protocol of the house is one, and it lives in the shared package', async () => {
+    // The files of the protocol are there, in the shared package.
     for (const name of VENDORED) {
-        const mine = await hashOf(path.join(root, 'src', 'acp', name));
-        const theirs = await hashOf(path.join(server, 'src', 'acp', name));
-        if (mine !== theirs) drifted.push(name);
+        const there = await stat(path.join(shared, name)).then((info) => info.isFile()).catch(() => false);
+        assert.ok(there, `the shared package has ${name}`);
     }
-    assert.deepEqual(drifted, [], `the files of the protocol drifted: ${drifted.join(', ')}`);
+    // **The copy in the package is gone.** A copy that has drifted is a second protocol,
+    // and the whole point of the shared package is that there is one.
+    for (const name of VENDORED) {
+        const mine = await stat(path.join(root, 'src', 'acp', name))
+            .then(() => true)
+            .catch(() => false);
+        assert.equal(mine, false, `the images still keep their own copy of ${name}`);
+    }
 });
 
 test('the protocol of the images speaks the first version', () => {

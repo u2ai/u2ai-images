@@ -11,7 +11,7 @@
 
 import { ENUMS, HEADER_NAME, SUPPORT_ALIASES } from './constants.js';
 import { defaults, ROLE_FIELDS } from './defaults.js';
-import { isRecord } from './merge.js';
+import { isRecord } from '@u2ai/shared/config-merge';
 
 /** The fields one backend entry may carry. */
 const BACKEND_FIELDS = Object.freeze(['baseURL', 'apiKey', 'env', 'prefix', 'vendor', 'headers', 'body', 'supports', 'protocol']);

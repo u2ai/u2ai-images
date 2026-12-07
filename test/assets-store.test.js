@@ -11,8 +11,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 
-import { assetKindOf, assetNameOf, assetTagList, openAssetsStore } from '../src/assets/store.js';
-import { mergeTags, normalizeTag, normalizeTags, tagsText } from '../src/assets/tags.js';
+import { assetKindOf, assetNameOf, assetTagList, openAssetsStore } from '@u2ai/shared/assets-store';
+import { mergeTags, normalizeTag, normalizeTags, tagsText } from '@u2ai/shared/assets-tags';
 
 /** The bytes of a small PNG: the header carries the frame. */
 const PNG = Buffer.from([

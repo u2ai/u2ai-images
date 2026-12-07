@@ -268,7 +268,7 @@ function headersFor(apiKey) {
  * @ai.hint io
  */
 async function readAnswer(res, maxBytes) {
-    const { readBody } = await import('./http.js');
+    const { readBody } = await import('@u2ai/shared/openai-http');
     const raw = await readBody(res.body, maxBytes).catch(() => Buffer.alloc(0));
     const text = raw.toString('utf8');
     let json = null;

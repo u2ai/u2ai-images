@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, rm } from 'node:fs/promises';
 
-import { createJournal } from '../src/openai/journal.js';
+import { createJournal } from '@u2ai/shared/openai-journal';
 import { createClient } from '../src/openai/client.js';
 import { parseBatchResults } from '../src/openai/batch.js';
 

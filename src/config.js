@@ -11,7 +11,7 @@ export { loadConfig, ensureConfigFile, redactConfig, resolveBackend } from './co
 export { defaults, cloneDefaults, defaultConfigText, ROLE_FIELDS } from './config/defaults.js';
 export { ENUMS, KiB, MiB, ENV_PREFIX, BUILTIN_ROLE_NAMES } from './config/constants.js';
 export { fromEnv, envConfigPath } from './config/env.js';
-export { deepMerge, isRecord, getPath, setPath } from './config/merge.js';
+export { deepMerge, isRecord, getPath, setPath } from '@u2ai/shared/config-merge';
 export { readConfigFile, writeConfigFile, expandPlaceholders, mergeSources } from './config/parser.js';
 export {
     defaultHome,

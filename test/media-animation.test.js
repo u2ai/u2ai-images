@@ -9,8 +9,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { animationFrames, animationInfo, writeAnimation } from '../src/media/animation.js';
-import { readApng, writeApng } from '../src/media/apng.js';
+import { animationFrames, animationInfo, writeAnimation } from '@u2ai/shared/media-animation';
+import { readApng, writeApng } from '@u2ai/shared/media-apng';
 
 /**
  * A PNG of the given size, made by sharp.

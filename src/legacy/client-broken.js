@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, bodyStatus } from '../openai/errors.js';
-import { createHttp, readBody } from '../openai/http.js';
+import { createHttp, readBody } from '@u2ai/shared/openai-http';
 import { setImageDiagnostics } from '../openai/diagnostics.js';
 import { diagnosticsDir } from '../config/paths.js';
 import {

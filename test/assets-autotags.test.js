@@ -14,7 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 
-import { TAGGER_INSTRUCTIONS, autoTagsFor, tagAsset } from '../src/assets/autotags.js';
+import { TAGGER_INSTRUCTIONS, autoTagsFor, tagAsset } from '@u2ai/shared/assets-autotags';
 
 /** The bytes of a small PNG: the header carries the frame. */
 const PNG = Buffer.from([

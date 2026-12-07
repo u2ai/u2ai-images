@@ -96,7 +96,7 @@ export async function reuseFromLibrary({
     if (!wanted?.path || !wanted?.name) return null;
     signal?.throwIfAborted();
 
-    const { assetTools } = await import('../assets/tools.js');
+    const { assetTools } = await import('@u2ai/shared/assets-tools');
     const library = assetTools({ cwd, config });
     let asset = null;
     try {

@@ -25,8 +25,8 @@
  */
 
 import { toolSpecs } from '../agent/tool-specs.js';
-import { createProfile } from './profile.js';
-import { acpInputParts } from './protocol.js';
+import { createProfile } from '@u2ai/shared/acp-profile';
+import { acpInputParts } from '@u2ai/shared/acp-protocol';
 
 /**
  * The modes of the images: the ways the agent may work.

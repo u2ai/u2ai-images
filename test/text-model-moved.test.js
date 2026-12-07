@@ -55,9 +55,12 @@ test('every text request of the package carries the contract of its role', async
 });
 
 test('the repair of a program takes the contract from the caller', async () => {
-    // The module of the repair is the common one of the house: it is the same file in every
+    // The module of the repair is the common one of the house: it lives in the shared
     // package, and the contract of the role comes from the place that calls it.
-    const text = await readFile(path.join(SRC, 'agent', 'code-repair.js'), 'utf8');
+    const text = await readFile(
+        path.join(ROOT, '..', 'u2ai-shared', 'src', 'code', 'code-repair.js'),
+        'utf8',
+    );
     assert.match(text, /contract = null/);
     assert.match(text, /\.\.\.\(contract \? \{ contract \} : \{\}\)/);
 });

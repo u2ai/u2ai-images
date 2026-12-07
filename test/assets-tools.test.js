@@ -10,7 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 
-import { assetTools, assetUsePayload } from '../src/assets/tools.js';
+import { assetTools, assetUsePayload } from '@u2ai/shared/assets-tools';
 import { createImageTools } from '../src/agent/tools.js';
 
 /** The bytes of a small PNG: the header carries the frame. */

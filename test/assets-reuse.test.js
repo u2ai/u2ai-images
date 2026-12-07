@@ -14,7 +14,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 
 import { findInLibrary, libraryWords, planStrategy } from '../src/roles/planner.js';
 import { reuseFromLibrary } from '../src/roles/processor.js';
-import { openAssetsStore } from '../src/assets/store.js';
+import { openAssetsStore } from '@u2ai/shared/assets-store';
 
 /** The bytes of a small PNG: the header carries the frame. */
 const PNG = Buffer.from([

@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { runCodeModeWorker } from '@u2ai/shared/code-mode';
-import { mediaInfo } from '../src/media/code-media.js';
+import { mediaInfo } from '@u2ai/shared/media-code';
 
 /**
  * A PNG of the given size, made by sharp.

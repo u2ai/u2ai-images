@@ -13,7 +13,7 @@
  */
 
 import { fromEnv, envConfigPath } from './env.js';
-import { isRecord } from './merge.js';
+import { isRecord } from '@u2ai/shared/config-merge';
 import { KiB } from './constants.js';
 import { defaultConfigText } from './defaults.js';
 import { readConfigFile, writeConfigFile, expandPlaceholders, mergeSources } from './parser.js';

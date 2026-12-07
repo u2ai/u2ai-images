@@ -28,11 +28,11 @@
  */
 
 import path from 'node:path';
-import { openAssetsStore } from '../assets/store.js';
-import { mergeTags, tagListText } from '../assets/tags.js';
-import { assetUsePayload } from '../assets/tools.js';
-import { autoTagsFor } from '../assets/autotags.js';
-import { defaultAssetsHome, assetsBlobsDir, assetsDbFile } from '../assets/paths.js';
+import { openAssetsStore } from '@u2ai/shared/assets-store';
+import { mergeTags, tagListText } from '@u2ai/shared/assets-tags';
+import { assetUsePayload } from '@u2ai/shared/assets-tools';
+import { autoTagsFor } from '@u2ai/shared/assets-autotags';
+import { defaultAssetsHome, assetsBlobsDir, assetsDbFile } from '@u2ai/shared/assets-paths';
 import { publishAssets } from '../core/publish.js';
 import { createCommandClient, reportResult, usageError } from './common.js';
 
