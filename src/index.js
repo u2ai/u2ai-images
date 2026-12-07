@@ -69,7 +69,7 @@ export {
     publish,
     findGenerated,
     writeFileAtomic,
-} from './shared/house.js';
+} from '@u2ai/shared/house';
 
 // --- the shared memory, the protocol and the worker of the house --------------------
 export {
@@ -80,7 +80,7 @@ export {
     sharedAvailable,
     createSharedBlock,
     readSharedBlock,
-} from './shared/shared.js';
+} from '@u2ai/shared/shared';
 export {
     PROTOCOL_VERSION,
     SPEC_VERSION,
@@ -93,7 +93,7 @@ export {
     bytesOf,
     base64Bytes,
     base64Of,
-} from './shared/protocol.js';
+} from '@u2ai/shared/protocol';
 export {
     channelOf,
     startWorker,
@@ -103,7 +103,7 @@ export {
     runWorkerCycle,
     workerEntry,
     DEFAULT_TRANSPORT,
-} from './shared/worker.js';
+} from '@u2ai/shared/worker';
 export {
     IMAGE_WORKER_ENTRY,
     runImageWorker,
@@ -154,7 +154,7 @@ export {
     createRamdiskFileSystem,
     createSharedByteCache,
     allocateMemory,
-} from './access/ramdisk.js';
+} from '@u2ai/shared/ramdisk';
 
 // --- the media layer: the size, the WebCodecs and the foundation of the animations --------
 export {

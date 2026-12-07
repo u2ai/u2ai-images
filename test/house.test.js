@@ -36,7 +36,7 @@ import {
     toProjectPath,
     writeFileAtomic,
     writeManifest,
-} from '../src/shared/house.js';
+} from '@u2ai/shared/house';
 import { assetsRel, publishPictures } from '../src/core/publish.js';
 import { createImageTools } from '../src/agent/tools.js';
 import { localMatte } from '../src/image/alpha.js';

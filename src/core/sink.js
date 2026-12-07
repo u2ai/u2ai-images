@@ -17,7 +17,7 @@
 
 import path from 'node:path';
 import { stat } from 'node:fs/promises';
-import { writeFileAtomic } from '../shared/house.js';
+import { writeFileAtomic } from '@u2ai/shared/house';
 
 /** The extension of every output format. */
 const EXT = { png: 'png', jpeg: 'jpg', jpg: 'jpg', webp: 'webp', gif: 'gif', svg: 'svg' };

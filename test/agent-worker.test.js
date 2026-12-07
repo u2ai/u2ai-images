@@ -7,7 +7,7 @@ import os from 'node:os';
 
 import { runImageWorker, spawnImageWorker } from '../src/agent/worker-runner.js';
 import { normalizeImageSpec, runImageCycle, IMAGE_TOOLS } from '../src/agent/worker.js';
-import { createSharedBlock, readSharedBlock } from '../src/shared/shared.js';
+import { createSharedBlock, readSharedBlock } from '@u2ai/shared/shared';
 
 /**
  * The API of the test: the worker of the images system talks to it over the network,

@@ -12,7 +12,7 @@ import os from 'node:os';
 import { mkdtemp, rm } from 'node:fs/promises';
 
 import { publishAssets } from '../src/core/publish.js';
-import { HOUSE_SYSTEMS, readManifest } from '../src/shared/house.js';
+import { HOUSE_SYSTEMS, readManifest } from '@u2ai/shared/house';
 
 /**
  * An empty project in a temporary directory.

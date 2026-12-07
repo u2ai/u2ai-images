@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
 import { runImageWorker } from '../src/agent/worker-runner.js';
-import { bytesOfFrame, createFrame, isFrame } from '../src/shared/protocol.js';
+import { bytesOfFrame, createFrame, isFrame } from '@u2ai/shared/protocol';
 
 test('the bytes of a tool travel to the parent without the file system', async () => {
     // The worker is a thread of this process, and the tool of the worker answers with

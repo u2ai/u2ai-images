@@ -30,7 +30,7 @@
  */
 
 import { runSubAgent } from '@u2ai/subagent';
-import { createSharedBlock, sharedAvailable } from '@u2ai/subagent/shared';
+import { createSharedBlock, sharedAvailable } from '@u2ai/shared/shared';
 import { IMAGE_ROLE_NAMES, IMAGES_NAMESPACE, imageNamespace, roleContract } from '../roles/contracts.js';
 import { toolSpecs } from './tool-specs.js';
 

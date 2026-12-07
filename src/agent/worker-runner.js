@@ -37,9 +37,9 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runWorker, runWorkerCycle, spawnWorker, workerMain, workerEntry } from '../shared/worker.js';
+import { runWorker, runWorkerCycle, spawnWorker, workerMain, workerEntry } from '@u2ai/shared/worker';
 import { normalizeImageSpec, runImageCycle } from './worker.js';
-import { createSharedBlock, sharedAvailable } from '../shared/shared.js';
+import { createSharedBlock, sharedAvailable } from '@u2ai/shared/shared';
 
 /** The entry of the worker of the images system. */
 export const IMAGE_WORKER_ENTRY = path.resolve(
@@ -161,5 +161,5 @@ export async function createImageWorker({ data = null, port = null } = {}) {
     return await workerMain({ data, port, run: runImageCycle });
 }
 
-export { runWorker, workerEntry } from '../shared/worker.js';
+export { runWorker, workerEntry } from '@u2ai/shared/worker';
 export { IMAGE_TOOLS, normalizeImageSpec, runImageCycle } from './worker.js';

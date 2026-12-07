@@ -11,8 +11,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
-import { createLibraryBridge, libraryCatalog, LIBRARY_NAMES } from '../src/shared/code-libraries.js';
-import { runCodeModeWorker } from '../src/shared/code-mode.js';
+import { createLibraryBridge, libraryCatalog, LIBRARY_NAMES } from '@u2ai/shared/code-libraries';
+import { runCodeModeWorker } from '@u2ai/shared/code-mode';
 import { encodeRgba } from '../src/image/raster.js';
 
 /**

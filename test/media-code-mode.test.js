@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { runCodeModeWorker } from '../src/shared/code-mode.js';
+import { runCodeModeWorker } from '@u2ai/shared/code-mode';
 import { mediaInfo } from '../src/media/code-media.js';
 
 /**

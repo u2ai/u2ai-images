@@ -42,11 +42,12 @@ import { vectorModelFor } from '../model/vector.js';
 import { sniffImage } from '../openai/images.js';
 import { effortFor } from './effort.js';
 import { resolveInside } from '../access/paths.js';
-import { writeFileAtomic } from '../shared/house.js';
+import { writeFileAtomic } from '@u2ai/shared/house';
 import { toolSpecs } from './tool-specs.js';
 import { createCodeModeRunner } from './code-mode.js';
 import { repairProgram } from './code-repair.js';
-import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
+import { accessFacilities, accessFacilityDescriptions } from '@u2ai/shared/facility';
+import { createAccess } from '../access/index.js';
 import { assetTools } from '../assets/tools.js';
 import { mediaSize } from '../media/tools.js';
 import { mediaDecode, mediaFrames, mediaInfo } from '../media/code-media.js';
@@ -659,6 +660,11 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 config,
                 env: process.env,
                 timeoutMs: 120_000,
+                // **The access of the run comes from the package.** The shared package
+                // knows the *calls* of the access, and the package knows how the files of
+                // the project are opened — so the access is given here, and the program
+                // writes through the same rules as the tools of the package.
+                access: createAccess({ root: cwd, config, env: process.env, timeoutMs: 120_000 }),
                 write: async (target, content) => {
                     const inside = await abs(target, { forWrite: true });
                     const { mkdir } = await import('node:fs/promises');

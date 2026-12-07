@@ -49,9 +49,9 @@ import { Worker, parentPort, workerData } from 'node:worker_threads';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createFrame, isFrame } from '../shared/protocol.js';
-import { createLibraryBridge } from '../shared/code-libraries.js';
-import { createRamdiskFileSystem, createSharedByteCache } from '../access/ramdisk.js';
+import { createFrame, isFrame } from '@u2ai/shared/protocol';
+import { createLibraryBridge } from '@u2ai/shared/code-libraries';
+import { createRamdiskFileSystem, createSharedByteCache } from '@u2ai/shared/ramdisk';
 import { sniffImage } from './images.js';
 
 /** The version of the contract of the sandbox of the parser. */

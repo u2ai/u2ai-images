@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-import { createRamdisk, createRamdiskFileSystem, createSharedByteCache, allocateMemory } from '../src/access/ramdisk.js';
+import { createRamdisk, createRamdiskFileSystem, createSharedByteCache, allocateMemory } from '@u2ai/shared/ramdisk';
 import { createAccess } from '../src/access/index.js';
-import { createSharedBlock, readSharedBlock, sharedAvailable } from '../src/shared/shared.js';
-import { bytesFrame, base64Frame, bytesOfFrame, bytesOf, base64Of, isFrame, createFrame } from '../src/shared/protocol.js';
+import { createSharedBlock, readSharedBlock, sharedAvailable } from '@u2ai/shared/shared';
+import { bytesFrame, base64Frame, bytesOfFrame, bytesOf, base64Of, isFrame, createFrame } from '@u2ai/shared/protocol';
 
 test('the ramdisk is a backend of the access: the rules of the paths hold in it', async () => {
     const ramdisk = createRamdiskFileSystem();

@@ -20,7 +20,7 @@
  */
 
 import path from 'node:path';
-import { HOUSE_SYSTEMS, publish, toProjectPath } from '../shared/house.js';
+import { HOUSE_SYSTEMS, publish, toProjectPath } from '@u2ai/shared/house';
 /** The directory of the assets of the house, as the config asks for it. */
 const ASSETS_DIR = '.ai/assets';
 
