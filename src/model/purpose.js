@@ -55,40 +55,51 @@ export function canonicalPurpose(purpose) {
  * source. The sunburst of OpenAI is the fallback — it is asked when the seedream
  * is unknown to a host or refuses the request.
  *
- * The cut-out has its own short list: only `seedream-5-5` and
- * `gpt-image-2.6-sunburst` are asked for a matte. The asynchronous route of the monolith
- * is not ported — the seedream model is served here through the
- * OpenAI-compatible route of the gateway.
+ * The Nano Banana of Google closes the list: it is asked when everything before it
+ * has refused, so the house keeps the picture it could always draw. It is not
+ * first anywhere — the model of the house does not change under the feet of the
+ * ones who already use it.
+ *
+ * The cut-out has its own short list: only `seedream-5-5`,
+ * `gpt-image-2.6-sunburst` and `gemini-nano-banana-3` are asked for a matte. The
+ * asynchronous route of the monolith is not ported — the seedream model is served
+ * here through the OpenAI-compatible route of the gateway.
  */
 export const PURPOSE_MODEL_MAP = Object.freeze({
     decompose: Object.freeze([
         'bytedance-seed/seedream-5-5',
         'sourceful/riverflow-v2.6-pro',
         'openai/gpt-image-2.6-sunburst',
+        'google/gemini-nano-banana-3',
     ]),
     generate: Object.freeze([
         'bytedance-seed/seedream-5-5',
         'sourceful/riverflow-v2.6-pro',
         'openai/gpt-image-2.6-sunburst',
+        'google/gemini-nano-banana-3',
     ]),
     edit: Object.freeze([
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'sourceful/riverflow-v2.6-pro',
+        'google/gemini-nano-banana-3',
     ]),
     remove_background: Object.freeze([
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
+        'google/gemini-nano-banana-3',
     ]),
     upscale: Object.freeze([
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'sourceful/riverflow-v2.6-pro',
+        'google/gemini-nano-banana-3',
     ]),
     unrotate: Object.freeze([
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'sourceful/riverflow-v2.6-pro',
+        'google/gemini-nano-banana-3',
     ]),
 });
 

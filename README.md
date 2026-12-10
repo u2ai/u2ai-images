@@ -487,18 +487,25 @@ and wrong costs the whole request.
 
 | Knob | Field of the API | Who takes it |
 |---|---|---|
-| `--quality` | `quality` | `gpt-image-2.5`, `gpt-image-2.6` (`auto`, `low`, `medium`, `high`, `xhigh`, `max`) |
-| `--resolution` | `resolution` | `seedream` (`1K`, `1.5K`, `2K`), `riverflow` (`1K`, `2K`, `4K`) |
+| `--quality` | `quality` | `gpt-image-2.5`, `gpt-image-2.6` (`auto`, `low`, `medium`, `high`, `xhigh`, `max`), `nano-banana` (`auto`, `low`, `medium`, `high`) |
+| `--resolution` | `resolution` | `seedream` (`1K`, `1.5K`, `2K`), `riverflow` (`1K`, `2K`, `4K`), `nano-banana` (`1K`, `2K`, `4K`, `8K`) |
 | `--size` | `size` | every family with a free frame; a shape (`16:9`) becomes `aspect_ratio` |
 | `--seed` | `seed` | `seedream`, `flux`, `qwen-image`, `krea`, `hy-image` |
 | `--compression` | `output_compression` | `gpt-image-2.6` (a jpeg or a webp, 0..100) |
 | `--frames`, `--frame-duration` | `frame_count`, `frame_duration_ms` | `gpt-image-2.6` (a GIF, 2..16 frames, 20..2000 ms) |
-| `--mask` | `mask` | `gpt-image-*` (a PNG with an alpha channel; it needs a source picture) |
+| `--mask` | `mask` | `gpt-image-*`, `nano-banana` (a PNG with an alpha channel; it needs a source picture) |
 
 The quality is pulled down to the ladder of the model, the tier is pulled down to the menu of
 the model (`4K` on the seedream becomes `2K`, or the request is refused by the vendor), and
 the shape is pulled down to the closest shape of the menu of the model (the seedream takes
 the cinema frames `9:19.5`, `9:20` and `9:21`, the gpt-image stops at `21:9`).
+
+The Nano Banana of Google is tuned by a **shape** and a tier, not by a pixel frame: the
+vendor builds the pixels itself, and a frame that is not on its menu is dropped by the
+gateway — the answer comes back square. So for that family a shape (`16:9`) goes as
+`aspect_ratio`, a tier (`4K`) as `resolution`, and a pixel frame (`1024x1024`) becomes the
+shape it stands for (`1:1`). Its menu is wider than the standard catalogue: the four
+extreme shapes (`1:4`, `4:1`, `1:8`, `8:1`) are the banners and the tapes.
 
 The count of the pictures is cut to the ceiling of the model as well: a model that takes one
 picture per request (`seedream`, `riverflow`) is asked as many times as there are pictures
