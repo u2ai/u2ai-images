@@ -19,7 +19,8 @@ import {
 } from '../src/model/profiles.js';
 import { TEXT_MODEL_PROFILES, textModelProfile, snapEffort } from '../src/legacy/text.js';
 import { fallbackChain, fallbackModels, modelFallback } from '../src/model/fallback.js';
-import { imageRequestSize, imageSizeFields, paddedSizeToMinPixels } from '../src/image/sizing.js';
+import { imageRequestSize, imageSizeFields, frameTier, paddedSizeToMinPixels } from '../src/image/sizing.js';
+import { generationBody } from '../src/openai/images.js';
 
 test('the profile of a known family is merged over the default', () => {
     const gpt = imageModelProfile('openai/gpt-image-2.6-sunburst');
@@ -81,13 +82,39 @@ test('Nano Banana 3 is asked by a shape and a tier, not by a pixel frame', () =>
     assert.deepEqual(imageSizeFields('16:9', MODEL, '2K'), { aspect_ratio: '16:9', resolution: '2K' });
     assert.deepEqual(imageSizeFields('21:9', MODEL), { aspect_ratio: '21:9' });
     // A pixel frame is turned into the shape it stands for: the vendor builds the pixels itself.
-    assert.deepEqual(imageSizeFields('1024x1024', MODEL), { aspect_ratio: '1:1' });
+    assert.deepEqual(imageSizeFields('1024x1024', MODEL), { aspect_ratio: '1:1', resolution: '1K' });
     // A tier named on its own stays a tier.
     assert.deepEqual(imageSizeFields('4K', MODEL), { resolution: '4K' });
     // The extreme shapes are on the menu of the family.
     assert.deepEqual(imageSizeFields('1:8', MODEL), { aspect_ratio: '1:8' });
     // The rest of the house is unchanged: the seedream takes a free frame.
     assert.deepEqual(imageSizeFields('1024x1024', 'bytedance-seed/seedream-5-5'), { size: '1024x1024' });
+});
+
+test('the tier of the frame follows the frame, so the answer keeps the size', () => {
+    const MODEL = 'google/gemini-nano-banana-3';
+    // The vendor builds the pixels itself, so the tier is a budget of pixels: the smallest
+    // tier of the menu that holds the frame is the one that keeps the size of the picture
+    // without making the answer bigger than it has to be.
+    assert.equal(frameTier({ width: 1920, height: 1080 }, MODEL), '2K');
+    assert.equal(frameTier({ width: 1200, height: 675 }, MODEL), '1K');
+    assert.equal(frameTier({ width: 1024, height: 1024 }, MODEL), '1K');
+    assert.equal(frameTier({ width: 3840, height: 2160 }, MODEL), '4K');
+    // A tier of the menu only: the vendor refuses anything else with HTTP 400.
+    for (const frame of [[1920, 1080], [1200, 675], [1024, 1024], [3840, 2160], [300, 200]]) {
+        assert.ok(['1K', '2K', '4K', '8K'].includes(frameTier({ width: frame[0], height: frame[1] }, MODEL)));
+    }
+    // A family that takes a free frame says everything with the frame itself.
+    assert.equal(frameTier({ width: 1920, height: 1080 }, 'bytedance-seed/seedream-5-5'), null);
+    assert.equal(frameTier({ width: 1920, height: 1080 }, 'openai/gpt-image-2.6-sunburst'), null);
+});
+
+test('the request of a picture names the tier of the frame', () => {
+    const MODEL = 'google/gemini-nano-banana-3';
+    const body = generationBody({ model: MODEL, prompt: 'a cat', size: '1920x1080' });
+    assert.equal(body.aspect_ratio, '16:9');
+    assert.equal(body.resolution, '2K', 'the tier of the frame is named, so the answer keeps the size');
+    assert.equal(body.size, undefined, 'the family does not take a pixel frame');
 });
 
 test('a quality is pulled down to the ladder of the model', () => {

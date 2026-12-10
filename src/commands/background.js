@@ -72,6 +72,7 @@ export async function run(ctx) {
             alphaMode: mode,
             subject,
             attempts,
+            resolution: options.resolution ?? config?.image?.resolution ?? null,
         });
         if (!result.changed && result.reason !== 'already') {
             renderer.line('warn', `The background was not removed: ${result.reason}.`);

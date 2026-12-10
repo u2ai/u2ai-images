@@ -7,8 +7,8 @@
  * @depends node:path, node:fs/promises, image/sharp, image/canvas, image/magick, image/svg
  * @usedBy openai/client, commands/*, roles/*
  * @exports rasterEngine, rasterInfo, rasterIsOpaque, rasterAlphaShare, rasterAlphaSoftShare,
- *          decodeRgba, encodeRgba, rasterScale, rasterFitToFrame, rasterCrop, rasterPatch,
- *          rasterTrim, rasterSplit, rasterPadImageBytes, rasterRemoveImagePadding,
+ *          decodeRgba, encodeRgba, rasterScale, rasterFitToFrame, rasterPlaceOnFrame, rasterCrop,
+ *          rasterPatch, rasterTrim, rasterSplit, rasterPadImageBytes, rasterRemoveImagePadding,
  *          rasterApplyAlphaMask, rasterColorKeyAlpha, rasterLocalAlphaMatte,
  *          rasterLocalAlphaMask, rasterBorderKey, rasterDetectFakeTransparency, rasterizeSvg,
  *          rasterCompare, rasterMedianAlpha, frameFor, parseColor, getRaster, fitBox
@@ -578,6 +578,40 @@ export async function rasterPatch({
         box,
         resized,
     };
+}
+
+/**
+ * Put an answer back on the frame of the source it was made from.
+ *
+ * A model that draws the picture itself (the Nano Banana of Google) answers in a frame of its
+ * own: the shape and the tier it was asked for, not the frame of the source. The answer is
+ * therefore brought back to the frame of the source — **by its width**, so the subject keeps
+ * the place it had in the source and the picture is not stretched — and the rest of the frame
+ * is filled with transparency, the content staying at the top.
+ *
+ * A source narrower than the answer (the model drew it wider than it was asked) keeps its own
+ * width: the answer is scaled by the width that fits, and the surplus is cut off the bottom.
+ * @param {{ bytes: Buffer, width: number, height: number, engine?: 'auto'|'sharp'|'canvas' }} options
+ * @returns {Promise<Buffer|null>} The picture as PNG, or `null` when no engine is available.
+ * @exports
+ * @ai.hint io
+ */
+export async function rasterPlaceOnFrame({ bytes, width, height, engine = 'auto' }) {
+    const source = await decodeRgba(bytes, engine).catch(() => null);
+    if (!source?.width || !source?.height) return null;
+    const targetWidth = Math.max(1, Math.round(width));
+    const targetHeight = Math.max(1, Math.round(height));
+    if (source.width === targetWidth && source.height === targetHeight) return bytes;
+    // The scale of the width: the subject keeps its place, so the width of the source is the
+    // law. A picture wider than the source is scaled down to that width.
+    const scale = targetWidth / source.width;
+    const scaledWidth = targetWidth;
+    const scaledHeight = Math.max(1, Math.round(source.height * scale));
+    const scaled = await rasterScale(source, scaledWidth, scaledHeight, engine);
+    // The frame of the source, and the answer at the top of it: what is left below is empty.
+    const sheet = { width: targetWidth, height: targetHeight, data: Buffer.alloc(targetWidth * targetHeight * 4) };
+    blit(sheet, scaled, 0, 0);
+    return await encodeRgba(sheet, { format: 'png' }, engine);
 }
 
 /**
@@ -1627,6 +1661,14 @@ export async function getRaster({ engine = 'auto', magickPath = null } = {}) {
          */
         async fitToFrame({ bytes, width, height, fit = 'cover' }) {
             return await rasterFitToFrame({ bytes, width, height, fit, engine: active ?? 'auto' });
+        },
+        /**
+         * Put a picture back on the frame of the source it was made from, by its width.
+         * @param {{ bytes: Buffer, width: number, height: number }} options
+         * @returns {Promise<Buffer|null>}
+         */
+        async placeOnFrame({ bytes, width, height }) {
+            return await rasterPlaceOnFrame({ bytes, width, height, engine: active ?? 'auto' });
         },
     };
 }

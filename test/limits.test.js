@@ -123,6 +123,18 @@ test('Nano Banana 3 has a wider menu at APIMart than the rest of it', () => {
         apimartSize({ size: '16:9', resolution: '4K', model: 'google/gemini-nano-banana-3' }),
         { size: '16:9', resolution: '4K' },
     );
+    // A pixel frame: the vendor builds the pixels itself, so the frame goes as the shape
+    // it stands for, with the tier of the frame — otherwise the answer of a cut-out is
+    // smaller than the picture it cuts.
+    assert.deepEqual(
+        apimartSize({ size: '1920x1080', model: 'google/gemini-nano-banana-3' }),
+        { size: '16:9', resolution: '2K' },
+    );
+    // The rest of APIMart takes the pixel frame as it is.
+    assert.deepEqual(
+        apimartSize({ size: '1920x1080', model: 'seedream-5-5' }),
+        { size: '1920x1080', resolution: null },
+    );
     // The references: the family takes fourteen, the rest of APIMart takes ten.
     const body = apimartBody({ model: 'gemini-nano-banana-3', prompt: 'a cat', images: Array.from({ length: 20 }, () => 'data:image/png;base64,AA') });
     assert.equal(body.image_urls.length, 14);

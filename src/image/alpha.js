@@ -34,7 +34,7 @@ import { sniffImage } from '../openai/images.js';
 import { imageModelProfile } from '../model/profiles.js';
 import { purposeModels } from '../model/purpose.js';
 import { isModelUnknown } from '../openai/fallback.js';
-import { IMAGE_SIZES } from './sizing.js';
+import { IMAGE_SIZES, frameTier } from './sizing.js';
 import {
     decodeRgba,
     encodeRgba,
@@ -48,6 +48,7 @@ import {
     rasterIsOpaque,
     rasterLocalAlphaMask,
     rasterMedianAlpha,
+    rasterPlaceOnFrame,
 } from './raster.js';
 
 /**
@@ -90,17 +91,20 @@ export const ALPHA_MODES = Object.freeze(['auto', 'mask', 'contour', 'flat', 'ke
 /**
  * The models that draw a matte.
  *
- * A cut-out is a technical task, and only two of the picture models do it well: the seedream of
- * ByteDance and the sunburst of OpenAI. The other models answer with a picture of a picture, and
- * the matte that comes out of it is a wide glow instead of an edge — so they are never asked for
- * a matte.
+ * A cut-out is a technical task, and only the picture models that carry transparency natively
+ * do it well: the seedream of ByteDance, the sunburst of OpenAI and the Nano Banana of Google.
+ * The other models answer with a picture of a picture, and the matte that comes out of it is a
+ * wide glow instead of an edge — so they are never asked for a matte.
  *
  * The seedream is asked first: it keeps the frame of the source and cuts the subject out with a
- * native alpha. The sunburst is the fallback.
+ * native alpha. The sunburst is the fallback, and the Nano Banana is the last one: it draws the
+ * picture itself, so it answers in the frame of its own shape and tier — the answer is put back
+ * on the frame of the source afterwards, so the subject keeps its place.
  */
 export const MATTE_MODELS = Object.freeze([
     'bytedance-seed/seedream-5-5',
     'openai/gpt-image-2.6-sunburst',
+    'google/gemini-nano-banana-3',
 ]);
 
 /**
@@ -298,13 +302,30 @@ export function isRaster(reply) {
  * Send one picture to the technical edit model and return the decoded reply when it is a readable
  * raster. The cut-out is a technical request, so it goes to `image.maskModel` (`self` = the model
  * that drew the picture), then to the picture model of the caller.
+ *
+ * The **tier** of the request matters here: a family that is tuned by a shape and a tier
+ * draws at its own default tier — a thousand pixels wide — when the request names only the
+ * shape. The answer of such a pass is smaller than the source, and the house copies it over
+ * the source as it is: the picture of the caller shrinks under the very operation that was
+ * asked to keep it. So the tier of the source is named, and the answer comes back at the
+ * size of the picture that was cut.
  * @param {{ client: object, config?: object|null, file: string, prompt: string,
- *   signal?: AbortSignal, model?: string|null, background?: string|null }} options
+ *   signal?: AbortSignal, model?: string|null, background?: string|null,
+ *   resolution?: string|null }} options
  * @returns {Promise<{ bytes: Buffer, ext: string, mime: string, model: string|null }|{ error: Error }|null>}
  * @exports
  * @ai.hint io
  */
-export async function askModel({ client, config = null, file, prompt, signal, model = null, background = null }) {
+export async function askModel({
+    client,
+    config = null,
+    file,
+    prompt,
+    signal,
+    model = null,
+    background = null,
+    resolution = null,
+}) {
     const abs = path.resolve(file);
     const bytes = await readFile(abs).catch(() => null);
     if (!bytes) return null;
@@ -317,12 +338,16 @@ export async function askModel({ client, config = null, file, prompt, signal, mo
         imageModel: config?.imageModel,
         preferGenerator: true,
     });
+    // The tier of the request: the caller's, and the tier of the source when the caller
+    // named none. The tier is what keeps the size of the answer.
+    const tier = resolution ?? frameTier(info, techModel) ?? null;
     try {
         const answer = await client.images.edit({
             model: techModel,
             purpose: 'remove_background',
             prompt,
             size: frameFor(info, techModel),
+            resolution: tier,
             format: 'png',
             background,
             signal,
@@ -335,7 +360,23 @@ export async function askModel({ client, config = null, file, prompt, signal, mo
         if (!MASK_EXT.test(`.${out.ext}`)) {
             return { error: new Error(`The model returned not a raster (${out.ext}).`) };
         }
-        return { bytes: reply, ext: out.ext, mime: out.mime, model: answer.model ?? techModel };
+        // The answer comes back in the frame of the **model**: a family that builds the pixels
+        // itself (the Nano Banana of Google) draws the shape and the tier it was asked for, not
+        // the frame of the source. The answer is therefore put back on the frame of the source
+        // — by its width, so the subject keeps the place it had — and the rest of the frame
+        // stays empty. The native alpha of the model survives the way.
+        const placed = await rasterPlaceOnFrame({
+            bytes: reply,
+            width: info?.width ?? 0,
+            height: info?.height ?? 0,
+            engine,
+        });
+        return {
+            bytes: placed ?? reply,
+            ext: placed ? 'png' : out.ext,
+            mime: placed ? 'image/png' : out.mime,
+            model: answer.model ?? techModel,
+        };
     } catch (error) {
         return { error };
     }
@@ -460,7 +501,7 @@ export function alphaFormatWarning(file) {
  * @ai.hint io
  */
 async function modelAlphaPass({ client, config, base, abs, cwd, signal, model, engine, totalPixels,
-    subject = null, attempts = 1 }) {
+    subject = null, attempts = 1, resolution = null }) {
     const rounds = Number.isSafeInteger(attempts) && attempts > 0 ? attempts : 1;
     const usable = [];
     let lastError = null;
@@ -469,6 +510,7 @@ async function modelAlphaPass({ client, config, base, abs, cwd, signal, model, e
     for (let round = 0; round < rounds; round += 1) {
         const answer = await askModel({
             client, config, file: base, prompt: cutoutPrompt(subject), signal, model, background: 'transparent',
+            resolution,
         });
         if (!isRaster(answer)) {
             lastError = answer?.error ?? lastError;
@@ -548,6 +590,7 @@ export async function applyGeneratedAlphaMask({
     alphaMode = config?.image?.alphaMode ?? 'auto',
     subject = null,
     attempts = 1,
+    resolution = null,
 } = {}) {
     const mode = String(alphaMode || 'auto').toLowerCase();
     if (mode === 'off') return { changed: false, reason: 'off' };
@@ -588,7 +631,7 @@ export async function applyGeneratedAlphaMask({
         for (const candidate of alphaModels({ config, model })) {
             const result = await modelAlphaPass({
                 client, config, base, abs, cwd, signal, model: candidate, engine, totalPixels, subject,
-                attempts,
+                attempts, resolution,
             });
             if (result.applied) {
                 return {

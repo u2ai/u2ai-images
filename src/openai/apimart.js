@@ -58,6 +58,36 @@ export const APIMART_NANO_BANANA_RATIOS = Object.freeze([
 /** The tiers the Nano Banana family takes at APIMart: from a thousand pixels to eight thousand. */
 export const APIMART_NANO_BANANA_TIERS = Object.freeze(['1K', '2K', '4K', '8K']);
 
+/**
+ * The pixel budget of one tier at APIMart.
+ *
+ * The vendor builds the pixels itself, so the tier is what says the size of the answer: it is
+ * a budget of pixels, not a cap on the long side. The `1K` tier buys about a million pixels,
+ * the `8K` tier about sixty-seven million.
+ */
+const APIMART_TIER_PIXELS = Object.freeze({
+    '1K': 1024 * 1024,
+    '1.5K': 1536 * 1536,
+    '2K': 2048 * 2048,
+    '4K': 4096 * 4096,
+    '8K': 8192 * 8192,
+});
+
+/**
+ * The tier that holds a frame: the smallest one of the menu whose budget of pixels covers it.
+ * @param {number} pixels the pixel count of the frame
+ * @param {readonly string[]} tiers the tiers of the model
+ * @returns {string} the tier as the API spells it
+ * @ai.hint pure
+ */
+function apimartTierFor(pixels, tiers) {
+    for (const tier of tiers) {
+        const budget = APIMART_TIER_PIXELS[tier];
+        if (budget && budget >= pixels) return tier;
+    }
+    return tiers[tiers.length - 1] ?? '1K';
+}
+
 /** The smallest frame APIMart accepts, in pixels. */
 export const APIMART_MIN_PIXELS = 921_600;
 
@@ -225,20 +255,41 @@ export function apimartTiersOf(model) {
  */
 export function apimartSize({ size = null, resolution = null, frame = null, model = null } = {}) {
     const asked = String(size ?? '').trim().toLowerCase();
+    const nano = NANO_BANANA.test(String(model ?? ''));
+    const tiers = apimartTiersOf(model);
+    const tier = tiers.includes(String(resolution ?? '').trim().toUpperCase())
+        ? String(resolution).trim().toUpperCase()
+        : tiers[0];
     const exact = /^(\d+)\s*x\s*(\d+)$/.exec(asked);
     if (exact) {
         const width = Number(exact[1]);
         const height = Number(exact[2]);
         const pixels = width * height;
+        // The Nano Banana family is tuned by a **shape** and a tier: it does not take a
+        // pixel frame at all, so the frame of the source goes as the shape it stands for.
+        if (nano) {
+            const ratio = width / height;
+            let best = apimartRatiosOf(model)[0];
+            let bestDistance = Infinity;
+            for (const candidate of apimartRatiosOf(model)) {
+                const [a, b] = candidate.split(':').map(Number);
+                const distance = Math.abs(Math.log(ratio / (a / b)));
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = candidate;
+                }
+            }
+            // The tier of the frame: the smallest one that holds it, so the vendor draws at
+            // the size of the source and not at its own default — which is a thousand pixels
+            // wide, and the answer of the pass is then smaller than the picture it cuts.
+            const own = apimartTierFor(pixels, tiers);
+            return { size: best, resolution: own };
+        }
         if (pixels >= APIMART_MIN_PIXELS && pixels <= APIMART_MAX_PIXELS) {
             // An exact frame carries no tier: the provider refuses the two together.
             return { size: `${width}x${height}`, resolution: null };
         }
     }
-    const tiers = apimartTiersOf(model);
-    const tier = tiers.includes(String(resolution ?? '').trim().toUpperCase())
-        ? String(resolution).trim().toUpperCase()
-        : tiers[0];
     // The picture of the request keeps its own proportions: the answer comes back in the
     // frame of the source, and nothing has to be stretched afterwards.
     const own = apimartExactFrame(frame);

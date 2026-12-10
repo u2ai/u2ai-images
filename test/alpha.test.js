@@ -272,18 +272,21 @@ test('the soft share tells a halo from a clean edge', async () => {
     assert.ok(share > 0.9, `the share is ${share}`);
 });
 
-test('the cut-out is asked of the two models that carry an alpha natively', () => {
+test('the cut-out is asked of the models that carry an alpha natively', () => {
     const config = cloneDefaults();
     assert.deepEqual(alphaModels({ config }),
-        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
+        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3']);
     // The model of the caller goes first when it is one of them.
     assert.deepEqual(alphaModels({ config, model: 'bytedance-seed/seedream-5-5' }),
-        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
+        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3']);
     assert.deepEqual(alphaModels({ config, model: 'openai/gpt-image-2.6-sunburst' }),
-        ['openai/gpt-image-2.6-sunburst', 'bytedance-seed/seedream-5-5']);
+        ['openai/gpt-image-2.6-sunburst', 'bytedance-seed/seedream-5-5', 'google/gemini-nano-banana-3']);
+    // The Nano Banana carries transparency natively too, so it is asked for a matte.
+    assert.deepEqual(alphaModels({ config, model: 'google/gemini-nano-banana-3' }),
+        ['google/gemini-nano-banana-3', 'bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
     // A model that cannot cut out is not asked for a cut-out.
     assert.deepEqual(alphaModels({ config, model: 'sourceful/riverflow-v2.6-pro' }),
-        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
+        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3']);
 });
 
 test('the prompt of the cut-out names the subject when it is given', () => {
@@ -413,4 +416,103 @@ test('the answers of several attempts are taken together', async () => {
     const at = (x, y) => data[(y * 64 + x) * 4 + 3];
     assert.equal(at(32, 32), 255, 'the detail that one attempt lost comes back');
     assert.equal(at(4, 4), 0, 'the background stays transparent');
+});
+
+test('the cut-out is asked at the tier of the source, so the picture keeps its size', async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, 'a.png');
+    await writeFile(file, await solidPng(1920, 1080, { r: 10, g: 10, b: 10, a: 255 }));
+    const asked = [];
+    const client = {
+        images: {
+            async edit(params) {
+                asked.push(params);
+                // The vendor answers in the frame of its own: 16:9 at the 1K tier.
+                return {
+                    model: params.model,
+                    images: [{ bytes: await solidPng(1344, 756, { r: 10, g: 10, b: 10, a: 255 }) }],
+                };
+            },
+        },
+    };
+    const config = cloneDefaults();
+    // The Nano Banana family is asked through the technical override: it draws the pixels
+    // itself, so it is asked by a shape and a tier.
+    config.image.maskModel = 'google/gemini-nano-banana-3';
+    await applyGeneratedAlphaMask({
+        client,
+        config,
+        file,
+        alphaMode: 'mask',
+    });
+    assert.equal(asked.length, 1);
+    // The tier of the source is named: without it the vendor draws at its own default, which
+    // is a thousand pixels wide, and the picture of the caller shrinks.
+    assert.equal(asked[0].resolution, '2K', 'the tier of the source is named');
+});
+
+test('the cut-out lands on the frame of the source, with the subject in its place', async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, 'a.png');
+    const width = 1920;
+    const height = 1080;
+    await writeFile(file, await solidPng(width, height, { r: 10, g: 10, b: 10, a: 255 }));
+    // The subject of the answer, in the frame of the answer: the vendor answered 16:9 at
+    // the 1K tier, and the subject sits where it was in the source.
+    const answerWidth = 1344;
+    const answerHeight = 756;
+    const data = Buffer.alloc(answerWidth * answerHeight * 4);
+    for (let y = 0; y < answerHeight; y += 1) {
+        for (let x = 0; x < answerWidth; x += 1) {
+            const at = (y * answerWidth + x) * 4;
+            data[at] = 10;
+            data[at + 1] = 10;
+            data[at + 2] = 10;
+            data[at + 3] = x >= 379 && x < 969 && y >= 164 && y < 738 ? 255 : 0;
+        }
+    }
+    const client = {
+        images: {
+            async edit(params) {
+                return {
+                    model: params.model,
+                    images: [{ bytes: await encodeRgba({ width: answerWidth, height: answerHeight, data }, { format: 'png' }) }],
+                };
+            },
+        },
+    };
+    const config = cloneDefaults();
+    config.image.maskModel = 'google/gemini-nano-banana-3';
+    await applyGeneratedAlphaMask({
+        client,
+        config,
+        file,
+        alphaMode: 'mask',
+    });
+    const frame = await decodeRgba(await readFile(file));
+    assert.equal(frame.width, width, 'the cut-out takes the frame of the source');
+    assert.equal(frame.height, height, 'the cut-out takes the frame of the source');
+    // The subject keeps its place: the answer was scaled by its width.
+    const scale = width / answerWidth;
+    let left = frame.width;
+    let top = frame.height;
+    let right = -1;
+    let bottom = -1;
+    for (let y = 0; y < frame.height; y += 1) {
+        for (let x = 0; x < frame.width; x += 1) {
+            if (frame.data[(y * width + x) * 4 + 3] < 128) continue;
+            if (x < left) left = x;
+            if (x > right) right = x;
+            if (y < top) top = y;
+            if (y > bottom) bottom = y;
+        }
+    }
+    assert.ok(Math.abs(left - 379 * scale) <= 2, `the subject is at ${left}, not at ${379 * scale}`);
+    assert.ok(Math.abs(top - 164 * scale) <= 2, `the subject is at ${top}, not at ${164 * scale}`);
+    assert.ok(Math.abs(right - 969 * scale) <= 2, `the subject is at ${right}, not at ${969 * scale}`);
+    assert.ok(Math.abs(bottom - 738 * scale) <= 2, `the subject is at ${bottom}, not at ${738 * scale}`);
+    // The native alpha of the model survives the way back onto the frame of the source.
+    const at = (x, y) => frame.data[(y * width + x) * 4 + 3];
+    assert.equal(at(Math.round(674 * scale), Math.round(451 * scale)), 255, 'the subject is opaque');
+    assert.equal(at(Math.round(200 * scale), Math.round(80 * scale)), 0, 'the background is transparent');
 });

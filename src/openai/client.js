@@ -1102,6 +1102,40 @@ export async function createClient({ config, env = process.env, signal = null, o
     }
 
     /**
+     * Put every payload back on the frame of the source it was made from.
+     *
+     * A model that draws the picture itself (the Nano Banana of Google) answers in a frame of
+     * its own: the shape and the tier it was asked for, not the frame of the source. The
+     * answer is therefore put back on the frame of the source — **by its width**, so the
+     * subject keeps the place it had — and the rest of the frame stays empty.
+     *
+     * The alpha of the model survives the way: the answer is a PNG, and the transparency of
+     * the cut-out is what the caller asked for.
+     * @param {string[]} payloads
+     * @param {{ width: number, height: number }|null} target the frame of the source
+     * @param {object|null} adapter
+     * @returns {Promise<string[]>}
+     * @ai.hint io
+     */
+    async function placePayloads(payloads, target, adapter) {
+        if (!target?.width || !target?.height || !adapter?.placeOnFrame) return payloads;
+        const out = [];
+        for (const payload of payloads) {
+            const bytes = Buffer.from(payload, 'base64');
+            const got = readImageSizeSafe(bytes);
+            if (got && got.width === target.width && got.height === target.height) {
+                out.push(payload);
+                continue;
+            }
+            const placed = await adapter.placeOnFrame({
+                bytes, width: target.width, height: target.height,
+            }).catch(() => null);
+            out.push(placed ? placed.toString('base64') : payload);
+        }
+        return out;
+    }
+
+    /**
      * Cut the padding off every payload.
      *
      * The zone is cut by its share of the answer: a model that answers with a frame of its own
@@ -1817,6 +1851,10 @@ export async function createClient({ config, env = process.env, signal = null, o
 
                 // The frame of the request, or the frame of the source when the request names none.
                 const sourceFrame = files[0]?.bytes ? readImageSizeSafe(Buffer.from(files[0].bytes)) : null;
+                // The frame the answer has to end up in: the one the caller asked for, or the
+                // frame of the source when they named none.
+                const asked = size ? parseImageSize(String(size).trim()) : null;
+                const askedFrame = asked ?? sourceFrame;
                 const plan = planEdit({
                     model: usedModel,
                     size,
@@ -1931,7 +1969,10 @@ export async function createClient({ config, env = process.env, signal = null, o
                 // name, so the answer of the first phase serves the second one.
                 const hash = journal ? journal.hash({
                     kind: 'images.edit',
-                    ...(!vector ? { rasterPostprocess: 'no-fit-v1', paddingOutput } : {}),
+                    // The marker of the postprocess: the answer of a model that draws the
+                    // picture itself is put back on the frame that was asked for, so an
+                    // answer from before that is not served again.
+                    ...(!vector ? { rasterPostprocess: 'place-on-frame-v1', paddingOutput } : {}),
                     model: usedModel,
                     prompt: text,
                     size,
@@ -1959,9 +2000,14 @@ export async function createClient({ config, env = process.env, signal = null, o
                     padding,
                 });
                 const finishEdit = async (answer, answeredModel) => {
-                    const payloads = padding /*&& paddingOutput === 'crop'*/
+                    const cropped = padding /*&& paddingOutput === 'crop'*/
                         ? await cropPayloads(answer.payloads, padding, adapter)
                         : answer.payloads;
+                    // The frame of the answer is the vendor's own: a model that draws the
+                    // picture itself answers in the shape and the tier it was asked for. The
+                    // answer goes back on the frame that was asked for, so the picture of
+                    // the caller keeps its size and the subject keeps its place.
+                    const payloads = await placePayloads(cropped, askedFrame, adapter);
                     if (hash) await journal.writeJson(hash, payloads);
                     return editResult({ ...answer, payloads }, answeredModel);
                 };

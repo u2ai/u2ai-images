@@ -285,6 +285,43 @@ export function inferResolution({ width, height }, model = null) {
 }
 
 /**
+ * The tier of the frame, in the words of the API: `2K`, `4K`, `8K`.
+ *
+ * A family that is tuned by a **shape** and a tier (the Nano Banana of Google) needs the
+ * tier named: the vendor draws at its own default tier — `1K` — when the request names
+ * only the shape, and the answer comes back a thousand pixels wide when the caller asked
+ * for four thousand. The tier of the frame of the source is the one that keeps the size of
+ * the picture.
+ *
+ * null means the family takes a free frame (the seedream, the gpt-image) and the pixel
+ * frame itself says everything.
+ * @param {{ width: number, height: number }|null|undefined} frame
+ * @param {string|null} [model]
+ * @returns {string|null} the tier as the API spells it (`1K`, `2K`, `4K`, `8K`)
+ * @exports
+ * @ai.hint pure
+ */
+export function frameTier(frame, model = null) {
+    if (!frame?.width || !frame?.height) return null;
+    const profile = imageModelProfile(model);
+    if (!profile.ratioFrame) return null;
+    const list = Array.isArray(profile.resolutions) ? profile.resolutions : [];
+    if (!list.length) return null;
+    const pixels = frame.width * frame.height;
+    // The tier of a frame is a budget of pixels, not a cap on the long side: the vendor
+    // builds the pixels itself, so the tier is the only thing that says the size of the
+    // answer. The smallest tier of the menu that holds the frame is the one that keeps the
+    // size of the picture — and it is a tier of the menu, or the vendor refuses it.
+    for (const item of list) {
+        const limits = IMAGE_TIER_LIMITS[String(item).toLowerCase()];
+        if (!limits) continue;
+        if (limits.pixels >= pixels) return item;
+    }
+    // A frame bigger than the whole menu: the biggest tier of it is the answer.
+    return list[list.length - 1] ?? null;
+}
+
+/**
  * Read a resolution tier out of a bare token: `512`, `1k`/`1.5k`/`2k`/`3k`/`4k`, or a plain pixel
  * number (`512`, `1024`, `2048`, `4096`) which names the tier by its longest side. This is what
  * lets a caller ask for `size: "2048"` and land on the 2K tier instead of leaking an unusable
@@ -527,9 +564,12 @@ export function imageSizeFields(size, model, resolution = null) {
                 const frame = parseImageSize(value);
                 if (frame) {
                     const shape = parseAspectToken(`${frame.width}:${frame.height}`);
+                    // The tier of the frame, so the vendor draws at the size of the source
+                    // and not at its own default (which is a thousand pixels wide).
+                    const tier = explicitTier ?? frameTier(frame, model);
                     return {
                         aspect_ratio: (shape && nearestAspect(shape.ratio, supportedAspectRatios(model, 'image'))) || 'auto',
-                        ...(explicitTier ? { resolution: explicitTier } : {}),
+                        ...(tier ? { resolution: tier } : {}),
                     };
                 }
             }

@@ -507,6 +507,14 @@ gateway — the answer comes back square. So for that family a shape (`16:9`) go
 shape it stands for (`1:1`). Its menu is wider than the standard catalogue: the four
 extreme shapes (`1:4`, `4:1`, `1:8`, `8:1`) are the banners and the tapes.
 
+The tier of that family is a **budget of pixels**, not a cap on the long side, and the tier of
+the picture is named with it: the vendor draws at its own default (`1K`) when the request
+names only the shape, and the answer then comes back a thousand pixels wide when the caller
+asked for four thousand. The tier that holds the picture is the smallest one of the menu
+that covers it, so the picture keeps its size — and the answer, which comes back in the frame
+of the vendor, is put back on the frame of the source by its width, so the subject keeps the
+place it had.
+
 The count of the pictures is cut to the ceiling of the model as well: a model that takes one
 picture per request (`seedream`, `riverflow`) is asked as many times as there are pictures
 wanted, and the answers are put together.
@@ -537,9 +545,9 @@ The built-in purpose map starts with `bytedance-seed/seedream-5-5`: it draws the
 cuts the subject out with a native alpha and it keeps the frame of the source.
 `openai/gpt-image-2.6-sunburst` and `sourceful/riverflow-v2.6-pro` follow as the fallbacks —
 they are asked when the seedream is unknown to a host or refuses the request. The cut-out has
-its own short list: only the seedream and the sunburst are asked for a background removal,
-through the OpenAI-compatible route of the gateway — the asynchronous task API of the monolith
-is not ported.
+its own short list: only the seedream, the sunburst and the Nano Banana are asked for a
+background removal, through the OpenAI-compatible route of the gateway — the asynchronous
+task API of the monolith is not ported.
 
 The seedream takes a free frame, but the host refuses a frame below 960×960 pixels: a crop
 smaller than that is padded up to the floor, and the padding is cut off the answer.
@@ -554,6 +562,7 @@ transparent background and the alpha of the answer is the answer.
 |---|---|
 | `bytedance-seed/seedream-5-5` | The first one that is asked: the picture model of the default. |
 | `openai/gpt-image-2.6-sunburst` | The second one: the fallback of the cut-out. |
+| `google/gemini-nano-banana-3` | The last one: it draws the picture itself, so it is asked by a shape and a tier, and the answer is put back on the frame of the source. |
 
 The answer is judged before it is accepted: a picture without a real alpha, or one that
 leaves a wide halo around the edge, is not a cut-out. The CLI then tries its local matte

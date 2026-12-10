@@ -71,6 +71,7 @@ export async function run(ctx) {
             alphaMode: mode,
             subject,
             attempts,
+            resolution: options.resolution ?? config?.image?.resolution ?? null,
         });
         if (!result.changed && result.reason !== 'already') {
             renderer.line('warn', `The alpha channel was not built: ${result.reason}.`);

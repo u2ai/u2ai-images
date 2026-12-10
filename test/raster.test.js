@@ -25,6 +25,7 @@ import {
     rasterIsOpaque,
     rasterMedianAlpha,
     rasterPadImageBytes,
+    rasterPlaceOnFrame,
     rasterRemoveImagePadding,
     rasterSplit,
     rasterTrim,
@@ -299,4 +300,66 @@ test('the soft share of the alpha tells a halo from a clean cut-out', async () =
     await writeFile(clean, await paddedPng(64));
     const share = await rasterAlphaSoftShare({ input: clean, cwd: dir });
     assert.ok(share >= 0 && share < 0.2, `the share is ${share}`);
+});
+
+test('the answer of a model is put back on the frame of the source', async () => {
+    // A model that builds the pixels itself answers in a frame of its own: the shape and
+    // the tier it was asked for. The answer goes back on the frame of the source, by its
+    // width, so the subject keeps the place it had.
+    const dir = await tempDir();
+    const answer = path.join(dir, 'answer.png');
+    // 2720x1530 is what the vendor answers at 16:9 and the 2K tier.
+    const bytes = await solidPng(2720, 1530, { r: 255, g: 255, b: 255, a: 255 });
+    await writeFile(answer, bytes);
+    const placed = await rasterPlaceOnFrame({ bytes, width: 1920, height: 1080 });
+    const frame = await decodeRgba(placed);
+    assert.equal(frame.width, 1920, 'the answer takes the frame of the source');
+    assert.equal(frame.height, 1080, 'the answer takes the frame of the source');
+    // The alpha of the answer survives the fit: a cut-out that lost its alpha is a picture.
+    assert.ok(frame.data[3] > 0, 'the answer keeps its alpha');
+});
+
+test('the answer keeps its place when it is put back on the frame of the source', async () => {
+    // The subject of the answer sits at a known place: the place it must keep.
+    const dir = await tempDir();
+    const width = 2720;
+    const height = 1530;
+    const box = { left: 760, top: 330, right: 1940, bottom: 1480 };
+    const data = Buffer.alloc(width * height * 4, 0);
+    for (let y = box.top; y < box.bottom; y += 1) {
+        for (let x = box.left; x < box.right; x += 1) {
+            const at = (y * width + x) * 4;
+            data[at] = 20;
+            data[at + 1] = 20;
+            data[at + 2] = 20;
+            data[at + 3] = 255;
+        }
+    }
+    const bytes = await encodeRgba({ width, height, data }, { format: 'png' });
+    const placed = await rasterPlaceOnFrame({ bytes, width: 1920, height: 1080 });
+    const frame = await decodeRgba(placed);
+    let left = frame.width;
+    let top = frame.height;
+    let right = -1;
+    let bottom = -1;
+    for (let y = 0; y < frame.height; y += 1) {
+        for (let x = 0; x < frame.width; x += 1) {
+            if (frame.data[(y * frame.width + x) * 4 + 3] < 128) continue;
+            if (x < left) left = x;
+            if (x > right) right = x;
+            if (y < top) top = y;
+            if (y > bottom) bottom = y;
+        }
+    }
+    const scale = 1920 / width;
+    assert.ok(Math.abs(left - box.left * scale) <= 2, `the subject is at ${left}, not at ${box.left * scale}`);
+    assert.ok(Math.abs(top - box.top * scale) <= 2, `the subject is at ${top}, not at ${box.top * scale}`);
+    assert.ok(Math.abs(right - box.right * scale) <= 2, `the subject is at ${right}, not at ${box.right * scale}`);
+    assert.ok(Math.abs(bottom - box.bottom * scale) <= 2, `the subject is at ${bottom}, not at ${box.bottom * scale}`);
+});
+
+test('an answer that is already on the frame of the source is left alone', async () => {
+    const bytes = await solidPng(1920, 1080, { r: 255, g: 255, b: 255, a: 255 });
+    const placed = await rasterPlaceOnFrame({ bytes, width: 1920, height: 1080 });
+    assert.equal(placed, bytes, 'the picture is not touched when it is already on the frame');
 });

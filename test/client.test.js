@@ -13,6 +13,7 @@ import http from 'node:http';
 import { createClient, planEdit, alignToGrid, buildEditFields, resolveBackends } from '../src/openai/client.js';
 import { buildResponsesBody } from '@u2ai/shared/openai-responses';
 import { alignmentPlan } from '../src/image/sizing.js';
+import { encodeRgba } from '../src/image/raster.js';
 
 const GPT = 'openai/gpt-image-2.6-sunburst';
 const RIVERFLOW = 'sourceful/riverflow-v2.6-pro';
@@ -319,6 +320,46 @@ test('the plan of an edit: the padding keeps the content and the answer is cropp
     }
 });
 */
+
+test('the answer of a model that draws the picture itself is put back on the frame of the source', async () => {
+    // A model that builds the pixels itself (the Nano Banana of Google) answers in the frame
+    // of its own shape and tier: the answer goes back on the frame of the source, so the
+    // picture of the caller keeps its size and the subject keeps its place.
+    const calls = [];
+    const fakeRaster = {
+        padImageBytes: async ({ bytes }) => ({ bytes, padded: false }),
+        removeImagePadding: async ({ bytes }) => bytes,
+        fitToFrame: async ({ bytes }) => bytes,
+        placeOnFrame: async ({ bytes, width, height }) => {
+            calls.push({ op: 'place', width, height });
+            return bytes;
+        },
+    };
+    const host = await mockHost(() => ({ json: { data: [{ b64_json: TINY_PNG }] } }));
+    const client = await createClient({ config: configFor(host.baseURL), raster: fakeRaster });
+    try {
+        // The source is a 64x64 picture: the answer of the model is 1x1 (the tiny PNG), so
+        // the answer does not have the frame of the source and has to be put back on it.
+        const bytes = await encodeRgba({
+            width: 64,
+            height: 64,
+            data: Buffer.alloc(64 * 64 * 4, 200),
+        }, { format: 'png' });
+        await client.images.edit({
+            model: 'google/gemini-nano-banana-3',
+            prompt: 'take the background off',
+            files: [{ filename: 'shot.png', mime: 'image/png', bytes }],
+            size: '64x64',
+        });
+        assert.equal(calls.length, 1, 'the answer is put back on the frame of the source');
+        assert.equal(calls[0].op, 'place');
+        assert.equal(calls[0].width, 64, 'the frame of the source is the law');
+        assert.equal(calls[0].height, 64, 'the frame of the source is the law');
+    } finally {
+        client.close();
+        await host.close();
+    }
+});
 
 test('the strict answer of a role travels under text.format', () => {
     const body = buildResponsesBody({
