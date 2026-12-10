@@ -3,14 +3,15 @@
  * @module core/paths
  * @purpose Keep every path of the tools inside the working directory: a picture may be read from
  *          anywhere, but a picture may only be written inside the directory of the run.
- * @depends node:path, node:fs/promises
+ * @depends node:path, node:fs/promises, @u2ai/shared/fs-realpath
  * @exports isInside, resolveInside, toPosix
  * @ai.tags paths, safety
  * @ai.hint io
  */
 
 import path from 'node:path';
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
+import { resolveRealPath } from '@u2ai/shared/fs-realpath';
 
 /**
  * True when `candidate` is `root` or a path beneath it.
@@ -64,8 +65,8 @@ export async function resolveInside(root, relative, { forWrite = false, allowRoo
     for (;;) {
         const info = await lstat(probe).catch(() => null);
         if (info) {
-            const real = await realpath(probe).catch(() => probe);
-            const realRoot = await realpath(base).catch(() => base);
+            const real = await resolveRealPath(probe).catch(() => probe);
+            const realRoot = await resolveRealPath(base).catch(() => base);
             if (!isInside(realRoot, real)) {
                 throw new Error(`The path leaves the working directory through a symlink: ${rel}`);
             }
