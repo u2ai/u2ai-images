@@ -14,17 +14,19 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ApiError, bodyStatus } from './errors.js';
+import { ApiError, bodyStatus } from '@u2ai/shared/openai-errors';
 import { createHttp, readBody } from '@u2ai/shared/openai-http';
 import { setImageDiagnostics } from './diagnostics.js';
 import { diagnosticsDir } from '../config/paths.js';
 import {
     buildResponsesBody,
+} from '@u2ai/shared/openai-responses';
+import {
     imageGenerationTool,
     responsesError,
     responsesImagePayloads,
     responsesOutputText,
-} from '../legacy/responses.js';
+} from './responses.js';
 import {
     backgroundValue,
     encodeMultipart,

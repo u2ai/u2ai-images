@@ -28,7 +28,7 @@ const NO_CREDIT_WORDS = /insufficient\s+balance|insufficient[_ ]quota|no\s+balan
  *
  * When the refusal is the aggregate of a whole rotation, the answer is yes when a host said so
  * and no host said something worse — a missing model or a broken request is not a missing route.
- * @param {import('./errors.js').ApiError|Error} error
+ * @param {import('@u2ai/shared/openai-errors').ApiError|Error} error
  * @returns {boolean}
  */
 export function isRouteUnsupported(error) {
@@ -67,7 +67,7 @@ export function isRouteUnsupported(error) {
  * A broken request is not a cap: the request itself is wrong, and every host and every
  * provider would refuse it the same way. Other refusals do not cancel the cap: a host
  * without money and a host with a bad key say nothing about the limit of this model.
- * @param {import('./errors.js').ApiError|Error} error
+ * @param {import('@u2ai/shared/openai-errors').ApiError|Error} error
  * @returns {boolean}
  * @exports
  * @ai.hint pure
@@ -92,7 +92,7 @@ export function isModelLimited(error) {
  * When the refusal is the aggregate of a whole rotation, the answer is yes when every host that
  * was asked said that it does not know the model. A host that is out of money says nothing about
  * the model — so a rotation that died of a lack of money does not send the run to another model.
- * @param {import('./errors.js').ApiError|Error} error
+ * @param {import('@u2ai/shared/openai-errors').ApiError|Error} error
  * @returns {boolean}
  */
 export function isModelUnknown(error) {

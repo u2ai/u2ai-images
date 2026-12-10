@@ -22,7 +22,7 @@
  * @ai.hint io
  */
 
-import { ApiError } from './errors.js';
+import { ApiError } from '@u2ai/shared/openai-errors';
 
 /**
  * The models of APIMart, as the house knows them: the model of the house first, the name of

@@ -23,7 +23,7 @@
  * @ai.hint pure
  */
 
-import { ApiError } from './errors.js';
+import { ApiError } from '@u2ai/shared/openai-errors';
 
 /**
  * The kinds of a refusal.

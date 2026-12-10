@@ -22,7 +22,7 @@
  * @ai.hint io
  */
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ApiError } from './errors.js';
+import { ApiError } from '@u2ai/shared/openai-errors';
 import { encodeMultipart } from './images.js';
 
 /** The route the batch speaks: the same one the requests inside it use. */

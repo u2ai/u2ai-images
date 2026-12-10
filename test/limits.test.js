@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 import { FAILURE, classifyFailure, createBackendPool } from '../src/openai/rotation.js';
 import { isModelLimited, isModelUnknown, isRouteUnsupported } from '../src/openai/fallback.js';
-import { bodyStatus } from '../src/openai/errors.js';
+import { bodyStatus } from '@u2ai/shared/openai-errors';
 import { keyEnvFor, keyForBackend } from '../src/openai/backend-key.js';
 import { apimartBody, apimartModel, apimartRatio, apimartSize, isApimartHost } from '../src/openai/apimart.js';
 

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { ENUMS } from '../config/constants.js';
 import { createClient } from '../openai/client.js';
 import { createJournal } from '@u2ai/shared/openai-journal';
-import { ApiError } from '../openai/errors.js';
+import { ApiError } from '@u2ai/shared/openai-errors';
 import { BATCH_NOT_READY } from '../openai/batch.js';
 import { publishPictures } from '../core/publish.js';
 import { withTextBridge } from '../agent/text-bridge.js';
