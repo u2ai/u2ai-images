@@ -18,6 +18,7 @@ import {
     GPT_IMAGE_25,
     GPT_IMAGE_26,
     RIVERFLOW,
+    NANO_BANANA,
     SVG_CONVERSION_MODEL,
     imageModelProfile,
     snapQuality,
@@ -251,7 +252,7 @@ export function imageModelFor(config, { hasImage = false } = {}) {
 /** Field name used by a model for its requested image format. */
 export function imageFormatField(model) {
     const name = String(model ?? '').trim();
-    if (/^(?:openai\/)?gpt-image-/i.test(name) || RIVERFLOW.test(name)) return 'output_format';
+    if (/^(?:openai\/)?gpt-image-/i.test(name) || RIVERFLOW.test(name) || NANO_BANANA.test(name)) return 'output_format';
     return 'image_format';
 }
 
@@ -276,6 +277,7 @@ export function supportsTransparentBackground(model) {
     const version = /^(?:openai\/)?gpt-image-(\d+(?:\.\d+)?)/i.exec(name)?.[1];
     if (Boolean(version) && version !== '2') return true;
     if (/riverflow-v2\.6-pro$/i.test(name)) return true;
+    if (NANO_BANANA.test(name)) return true;
     return /seedream/i.test(name);
 }
 

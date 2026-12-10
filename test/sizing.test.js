@@ -103,7 +103,7 @@ test('the tier of a frame and the tier of a token', () => {
     assert.equal(tierFromToken('1K'), '1k');
     assert.equal(tierFromToken('3072'), '3k', 'a bare pixel number names the tier by its longest side');
     assert.equal(tierFromToken('nonsense'), null);
-    assert.deepEqual(Object.keys(IMAGE_TIER_LIMITS), ['512', '1k', '1.5k', '2k', '3k', '4k']);
+    assert.deepEqual(Object.keys(IMAGE_TIER_LIMITS), ['512', '1k', '1.5k', '2k', '3k', '4k', '8k']);
     assert.ok(IMAGE_SIZES_BY_RESOLUTION['1k'].length > 1, 'the catalogue has the native frames and the shapes');
 });
 

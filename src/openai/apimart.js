@@ -13,16 +13,18 @@
  *   The route exists in the house for one reason: when a gateway caps a model for the day,
  *   the same model is still served by another provider. This module is that second door.
  *
- * @depends openai/errors
+ * @depends @u2ai/shared/openai-errors, model/profiles
  * @usedBy openai/client
- * @exports APIMART_MODELS, APIMART_RATIOS, APIMART_TIERS, isApimartHost, apimartModel,
- *          apimartRatio, apimartSize, apimartBody, submitApimartTask, fetchApimartTask,
- *          awaitApimartTask
+ * @exports APIMART_MODELS, APIMART_RATIOS, APIMART_TIERS, APIMART_NANO_BANANA_RATIOS,
+ *          APIMART_NANO_BANANA_TIERS, isApimartHost, apimartModel, apimartRatio,
+ *          apimartRatiosOf, apimartTiersOf, apimartSize, apimartBody, submitApimartTask,
+ *          fetchApimartTask, awaitApimartTask
  * @ai.tags openai, apimart, images
  * @ai.hint io
  */
 
 import { ApiError } from '@u2ai/shared/openai-errors';
+import { NANO_BANANA } from '../model/profiles.js';
 
 /**
  * The models of APIMart, as the house knows them: the model of the house first, the name of
@@ -31,6 +33,7 @@ import { ApiError } from '@u2ai/shared/openai-errors';
 export const APIMART_MODELS = Object.freeze({
     'bytedance-seed/seedream-5-5': 'seedream-5-5',
     'bytedance-seed/seedream-5-0-flash': 'seedream-5-0-flash',
+    'google/gemini-nano-banana-3': 'gemini-nano-banana-3',
 });
 
 /** The shapes APIMart takes. */
@@ -40,6 +43,20 @@ export const APIMART_RATIOS = Object.freeze([
 
 /** The tiers APIMart takes. */
 export const APIMART_TIERS = Object.freeze(['1K', '1.5K', '2K']);
+
+/**
+ * The shapes the Nano Banana family takes at APIMart.
+ *
+ * The list is wider than the standard catalogue: the four extreme shapes (`1:4`, `4:1`,
+ * `1:8`, `8:1`) are the banners and the tapes, and they are on the menu of the vendor.
+ */
+export const APIMART_NANO_BANANA_RATIOS = Object.freeze([
+    '1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4',
+    '8:1', '9:16', '16:9', '21:9',
+]);
+
+/** The tiers the Nano Banana family takes at APIMart: from a thousand pixels to eight thousand. */
+export const APIMART_NANO_BANANA_TIERS = Object.freeze(['1K', '2K', '4K', '8K']);
 
 /** The smallest frame APIMart accepts, in pixels. */
 export const APIMART_MIN_PIXELS = 921_600;
@@ -147,14 +164,15 @@ export function apimartModel(model) {
  * @exports
  * @ai.hint pure
  */
-export function apimartRatio(frame) {
+export function apimartRatio(frame, model = null) {
     const width = Number(frame?.width ?? 0);
     const height = Number(frame?.height ?? 0);
-    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return '1:1';
+    const list = apimartRatiosOf(model);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return list[0];
     const ratio = width / height;
-    let best = APIMART_RATIOS[0];
+    let best = list[0];
     let bestDistance = Infinity;
-    for (const candidate of APIMART_RATIOS) {
+    for (const candidate of list) {
         const [a, b] = candidate.split(':').map(Number);
         const distance = Math.abs(Math.log(ratio / (a / b)));
         if (distance < bestDistance) {
@@ -163,6 +181,31 @@ export function apimartRatio(frame) {
         }
     }
     return best;
+}
+
+/**
+ * The shapes one model takes at APIMart.
+ *
+ * The Nano Banana family has a wider menu than the rest: the four extreme shapes are the
+ * banners and the tapes.
+ * @param {string|null|undefined} model
+ * @returns {readonly string[]}
+ * @exports
+ * @ai.hint pure
+ */
+export function apimartRatiosOf(model) {
+    return NANO_BANANA.test(String(model ?? '')) ? APIMART_NANO_BANANA_RATIOS : APIMART_RATIOS;
+}
+
+/**
+ * The tiers one model takes at APIMart.
+ * @param {string|null|undefined} model
+ * @returns {readonly string[]}
+ * @exports
+ * @ai.hint pure
+ */
+export function apimartTiersOf(model) {
+    return NANO_BANANA.test(String(model ?? '')) ? APIMART_NANO_BANANA_TIERS : APIMART_TIERS;
 }
 
 /**
@@ -175,12 +218,12 @@ export function apimartRatio(frame) {
  * The shape of the source is the shape of the request: a picture of 515×511 is not a square,
  * and asking for a square would make the provider draw a different picture — the model would
  * fill the square with what it thinks belongs there.
- * @param {{ size?: string|null, resolution?: string|null, frame?: {width:number,height:number}|null }} options
+ * @param {{ size?: string|null, resolution?: string|null, frame?: {width:number,height:number}|null, model?: string|null }} options
  * @returns {{ size: string, resolution: string|null }}
  * @exports
  * @ai.hint pure
  */
-export function apimartSize({ size = null, resolution = null, frame = null } = {}) {
+export function apimartSize({ size = null, resolution = null, frame = null, model = null } = {}) {
     const asked = String(size ?? '').trim().toLowerCase();
     const exact = /^(\d+)\s*x\s*(\d+)$/.exec(asked);
     if (exact) {
@@ -192,9 +235,10 @@ export function apimartSize({ size = null, resolution = null, frame = null } = {
             return { size: `${width}x${height}`, resolution: null };
         }
     }
-    const tier = APIMART_TIERS.includes(String(resolution ?? '').trim().toUpperCase())
+    const tiers = apimartTiersOf(model);
+    const tier = tiers.includes(String(resolution ?? '').trim().toUpperCase())
         ? String(resolution).trim().toUpperCase()
-        : '1K';
+        : tiers[0];
     // The picture of the request keeps its own proportions: the answer comes back in the
     // frame of the source, and nothing has to be stretched afterwards.
     const own = apimartExactFrame(frame);
@@ -202,10 +246,10 @@ export function apimartSize({ size = null, resolution = null, frame = null } = {
     const ratio = /^(\d+)\s*[:x]\s*(\d+)$/.exec(asked);
     if (ratio) {
         const shape = `${Number(ratio[1])}:${Number(ratio[2])}`;
-        const known = APIMART_RATIOS.find((item) => item === shape);
+        const known = apimartRatiosOf(model).find((item) => item === shape);
         if (known) return { size: known, resolution: tier };
     }
-    return { size: apimartRatio(frame), resolution: tier };
+    return { size: apimartRatio(frame, model), resolution: tier };
 }
 
 /**
@@ -234,8 +278,12 @@ export function apimartBody({
     const body = { model };
     const text = String(prompt ?? '').trim();
     if (text) body.prompt = text;
-    if (Array.isArray(images) && images.length) body.image_urls = images.slice(0, 10);
-    const shape = apimartSize({ size, resolution, frame });
+    const nano = NANO_BANANA.test(String(model ?? ''));
+    if (Array.isArray(images) && images.length) {
+        // The Nano Banana family takes fourteen references; the rest of APIMart takes ten.
+        body.image_urls = images.slice(0, nano ? 14 : 10);
+    }
+    const shape = apimartSize({ size, resolution, frame, model });
     body.size = shape.size;
     if (shape.resolution) body.resolution = shape.resolution;
     // The transparency of the provider needs a PNG: a JPEG carries no alpha channel.

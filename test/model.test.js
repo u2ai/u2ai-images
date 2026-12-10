@@ -19,7 +19,7 @@ import {
 } from '../src/model/profiles.js';
 import { TEXT_MODEL_PROFILES, textModelProfile, snapEffort } from '../src/legacy/text.js';
 import { fallbackChain, fallbackModels, modelFallback } from '../src/model/fallback.js';
-import { imageRequestSize, paddedSizeToMinPixels } from '../src/image/sizing.js';
+import { imageRequestSize, imageSizeFields, paddedSizeToMinPixels } from '../src/image/sizing.js';
 
 test('the profile of a known family is merged over the default', () => {
     const gpt = imageModelProfile('openai/gpt-image-2.6-sunburst');
@@ -49,6 +49,45 @@ test('the capabilities of the models are the ones of the catalog of the gateway'
     assert.equal(seedream.quality, null, 'seedream knows no quality field');
     assert.deepEqual(seedream.resolutions, ['1K', '1.5K', '2K']);
     assert.ok(seedream.aspectRatios.includes('9:19.5'), 'the cinema shapes of the vendor');
+});
+
+test('Nano Banana 3 draws and edits the way the two families do it', () => {
+    const nano = imageModelProfile('google/gemini-nano-banana-3');
+    // The tier and the shape of the vendor, like the seedream.
+    assert.equal(nano.resolutionTiers, true);
+    assert.deepEqual(nano.resolutions, ['1K', '2K', '4K', '8K']);
+    assert.ok(nano.aspectRatios.includes('1:8'), 'the banners and the tapes are on the menu');
+    assert.ok(nano.aspectRatios.includes('4:5'));
+    // The mask of the area to repaint and the vector document, like the gpt-image.
+    assert.equal(nano.mask, true);
+    assert.equal(nano.vector, true);
+    assert.equal(nano.maxImages, 4, 'the vendor takes four pictures in one request');
+    assert.equal(nano.maxPixels, 67_108_864, 'the 8K tier of the square is 8192×8192');
+    assert.equal(nano.maxEdge, 16_384);
+    assert.equal(nano.maxRatio, 8, 'the widest shape is the 1:8 of the banners');
+    assert.equal(nano.quality, 'medium');
+    assert.deepEqual(nano.qualities, ['auto', 'low', 'medium', 'high']);
+});
+
+test('the family of Nano Banana 3 is named', () => {
+    assert.equal(imageModelFamily('google/gemini-nano-banana-3'), 'nano-banana');
+    assert.equal(imageModelFamily('bytedance-seed/seedream-5-5'), 'seedream');
+    assert.equal(imageModelFamily('openai/gpt-image-2.6-sunburst'), 'gpt-image-2.6');
+});
+
+test('Nano Banana 3 is asked by a shape and a tier, not by a pixel frame', () => {
+    const MODEL = 'google/gemini-nano-banana-3';
+    // The shape is the shape, and the tier is the tier.
+    assert.deepEqual(imageSizeFields('16:9', MODEL, '2K'), { aspect_ratio: '16:9', resolution: '2K' });
+    assert.deepEqual(imageSizeFields('21:9', MODEL), { aspect_ratio: '21:9' });
+    // A pixel frame is turned into the shape it stands for: the vendor builds the pixels itself.
+    assert.deepEqual(imageSizeFields('1024x1024', MODEL), { aspect_ratio: '1:1' });
+    // A tier named on its own stays a tier.
+    assert.deepEqual(imageSizeFields('4K', MODEL), { resolution: '4K' });
+    // The extreme shapes are on the menu of the family.
+    assert.deepEqual(imageSizeFields('1:8', MODEL), { aspect_ratio: '1:8' });
+    // The rest of the house is unchanged: the seedream takes a free frame.
+    assert.deepEqual(imageSizeFields('1024x1024', 'bytedance-seed/seedream-5-5'), { size: '1024x1024' });
 });
 
 test('a quality is pulled down to the ladder of the model', () => {

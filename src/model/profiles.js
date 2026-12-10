@@ -7,6 +7,7 @@
  *          MIN_IMAGE_PIXELS, MAX_IMAGE_PIXELS, MAX_IMAGE_EDGE, MAX_IMAGE_RATIO,
  *          SEEDREAM, SEEDREAM_MODEL, DEFAULT_IMAGE_MODEL, GPT_IMAGE_RATIOS,
  *          SEEDREAM_RATIOS, RIVERFLOW_RATIOS, SEEDREAM_RESOLUTIONS, RIVERFLOW_RESOLUTIONS,
+ *          NANO_BANANA, NANO_BANANA_MODEL, NANO_BANANA_RATIOS, NANO_BANANA_RESOLUTIONS,
  *          QUALITY_LEVELS, snapQuality
  * @ai.tags model, images
  * @ai.hint keep
@@ -22,6 +23,14 @@ export const RIVERFLOW = /(?:^|\/)riverflow-/i;
 export const RECRAFT_VECTOR = /(?:^|\/)recraft[^/]*vector/i;
 /** The ByteDance Seedream family — a model with free frames and a floor of 960×960 pixels. */
 export const SEEDREAM = /(?:^|\/)seedream/i;
+/**
+ * The Google Nano Banana family — `google/gemini-nano-banana-3` and its kin.
+ *
+ * The model draws the picture with the Gemini behind it: it takes a shape and a tier of
+ * resolution, it edits by reference, it cuts out by a mask, and it writes a multi-layer SVG
+ * when it is asked for one.
+ */
+export const NANO_BANANA = /(?:^|\/)gemini-nano-banana/i;
 /** The families whose picture is reproducible from a seed (the catalog says `image_seed: true`). */
 export const SEEDED = /(?:^|\/)(?:flux[.-]|qwen-image|krea-|hy-image)/i;
 
@@ -31,6 +40,8 @@ export const DEFAULT_IMAGE_MODEL = 'bytedance-seed/seedream-5-5';
 export const SEEDREAM_MODEL = 'bytedance-seed/seedream-5-5';
 /** The Riverflow model: an opt-in id, not every gateway serves it. */
 export const RIVERFLOW_MODEL = 'sourceful/riverflow-v2.6-pro';
+/** The Nano Banana model of Google: the picture model of the house that draws and edits well. */
+export const NANO_BANANA_MODEL = 'google/gemini-nano-banana-3';
 /**
  * The model that draws a vector document when the house does not name another one.
  *
@@ -79,6 +90,21 @@ export const SEEDREAM_RESOLUTIONS = Object.freeze(['1K', '1.5K', '2K']);
 export const RIVERFLOW_RESOLUTIONS = Object.freeze(['1K', '2K', '4K']);
 
 /**
+ * The shapes the Nano Banana family takes.
+ *
+ * The list is wider than the standard catalogue: the cinema frames and the narrow ones are
+ * on the menu, and the four extreme shapes (`1:4`, `4:1`, `1:8`, `8:1`) are the banners
+ * and the tapes.
+ */
+export const NANO_BANANA_RATIOS = Object.freeze([
+    '1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4',
+    '8:1', '9:16', '16:9', '21:9', 'auto',
+]);
+
+/** The resolution tiers the Nano Banana family takes: from a thousand pixels to eight thousand. */
+export const NANO_BANANA_RESOLUTIONS = Object.freeze(['1K', '2K', '4K', '8K']);
+
+/**
  * The quality levels of a picture, from the cheapest to the most expensive. The ladder is the
  * order the levels are pulled down in: a model that does not take a level is asked for the
  * closest one below it.
@@ -98,8 +124,10 @@ export const QUALITY_LEVELS = Object.freeze(['low', 'medium', 'high', 'xhigh', '
  *   `quality`                 — the quality tier the model understands (e.g. 'high');
  *   `qualities`               — the ladder of the quality levels the model takes;
  *   `aspectRatios`            — the shapes the model is asked about;
- *   `resolutionTiers`         — the model is tuned by a tier (1K | 1.5K | 2K | 4K);
+ *   `resolutionTiers`         — the model is tuned by a tier (1K | 1.5K | 2K | 4K | 8K);
  *   `resolutions`             — the tiers the model really serves;
+ *   `ratioFrame`              — the family is tuned by a **shape** and a tier, so a pixel
+ *                               frame is turned into the shape it stands for;
  *   `seed`                    — the model takes a seed and answers the same picture for it;
  *   `outputCompression`       — the model takes the degree of compression of a jpeg/webp;
  *   `gif`                     — the model answers an animated GIF;
@@ -126,6 +154,7 @@ export const DEFAULT_PROFILE = Object.freeze({
     aspectRatios: null,
     resolutionTiers: false,
     resolutions: null,
+    ratioFrame: false,
     seed: false,
     outputCompression: false,
     gif: false,
@@ -185,6 +214,29 @@ export const IMAGE_MODEL_PROFILES = Object.freeze([
     // floor is the model's own, and it is what the small crops are padded up to. The frame of the
     // vendor is a tier (`1K`, `1.5K`, `2K`) together with a shape, and the shapes are many more
     // than the standard catalogue: the cinema frames and the narrow ones are on the menu.
+    // Nano Banana 3 draws and edits at once, and it does both the way the two families do
+    // it: the frame of the vendor is a shape plus a tier (like Seedream), the shapes are
+    // many more than the standard catalogue (the four extreme shapes are the banners and
+    // the tapes), and the model cuts out by a mask and writes a vector document when it is
+    // asked to (like gpt-image). The ceiling of the frame is the eight thousand pixels of
+    // the `8K` tier, and the widest shape is the `1:8` of the banners.
+    Object.freeze({
+        match: NANO_BANANA,
+        customSizes: true,
+        minPixels: 921_600,
+        maxPixels: 67_108_864,
+        maxEdge: 16_384,
+        maxRatio: 8,
+        resolutionTiers: true,
+        resolutions: NANO_BANANA_RESOLUTIONS,
+        aspectRatios: NANO_BANANA_RATIOS,
+        ratioFrame: true,
+        quality: 'medium',
+        qualities: ['auto', 'low', 'medium', 'high'],
+        mask: true,
+        maxImages: 4,
+        vector: true,
+    }),
     Object.freeze({
         match: SEEDREAM,
         customSizes: true,
@@ -244,6 +296,7 @@ export function imageModelFamily(model) {
     if (GPT_IMAGE_25.test(name)) return 'gpt-image-2.5';
     if (RIVERFLOW.test(name)) return 'riverflow';
     if (RECRAFT_VECTOR.test(name)) return 'recraft-vector';
+    if (NANO_BANANA.test(name)) return 'nano-banana';
     if (SEEDREAM.test(name)) return 'seedream';
     return 'generic';
 }

@@ -29,7 +29,7 @@ export const ENUMS = Object.freeze({
     /** The frame presets the image API knows; a free WIDTHxHEIGHT is allowed too. */
     imageSizes: Object.freeze(['auto', '1024x1024', '1536x1024', '1024x1536']),
     /** Resolution tiers of the families that are tuned by one. */
-    resolutions: Object.freeze(['512', '1K', '1.5K', '2K', '3K', '4K']),
+    resolutions: Object.freeze(['512', '1K', '1.5K', '2K', '3K', '4K', '8K']),
     /** The quality tiers of a picture model. */
     qualities: Object.freeze(['auto', 'low', 'medium', 'high', 'xhigh', 'max']),
     /** The deprecated tiers of `image.complexity` — the old name of `image.quality`. */

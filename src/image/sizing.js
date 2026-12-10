@@ -63,6 +63,7 @@ export const IMAGE_TIER_LIMITS = Object.freeze({
     '2k': Object.freeze({ edge: 2048, pixels: 2048 * 2048 }),
     '3k': Object.freeze({ edge: 3072, pixels: 3072 * 3072 }),
     '4k': Object.freeze({ edge: 4096, pixels: 4096 * 4096 }),
+    '8k': Object.freeze({ edge: 8192, pixels: 8192 * 8192 }),
 });
 
 /**
@@ -76,6 +77,7 @@ const NATIVE_TIER_SIZES = Object.freeze({
     '2k': Object.freeze(['1024x1536', '1536x1024', '2048x1536', '1536x2048', '2048x2048']),
     '3k': Object.freeze(['3072x3072', '3072x2048', '2048x3072', '3072x2304', '2304x3072']),
     '4k': Object.freeze(['4096x3072', '3072x4096', '4096x4096']),
+    '8k': Object.freeze(['8192x6144', '6144x8192', '8192x8192']),
 });
 
 /** Frames of one shape per resolution tier, for the families that serve no ratio field. */
@@ -86,6 +88,7 @@ export const PORTRAIT_SIZES = Object.freeze({
     '2k': '1536x2048',
     '3k': '2304x3072',
     '4k': '3072x4096',
+    '8k': '6144x8192',
 });
 
 /** @see PORTRAIT_SIZES */
@@ -96,6 +99,7 @@ export const LANDSCAPE_SIZES = Object.freeze({
     '2k': '2048x1536',
     '3k': '3072x2304',
     '4k': '4096x3072',
+    '8k': '8192x6144',
 });
 
 /** @see PORTRAIT_SIZES */
@@ -106,6 +110,7 @@ export const SQUARE_SIZES = Object.freeze({
     '2k': '2048x2048',
     '3k': '3072x3072',
     '4k': '4096x4096',
+    '8k': '8192x8192',
 });
 
 /**
@@ -200,7 +205,7 @@ export function supportedAspectRatios(model, field = 'auto') {
  * the lowest one of the list when the request is below the whole menu.
  * @param {string|null|undefined} tier
  * @param {string|null|undefined} [model]
- * @returns {string|null} the tier as the API spells it (`1K`, `1.5K`, `2K`, `4K`)
+ * @returns {string|null} the tier as the API spells it (`1K`, `1.5K`, `2K`, `4K`, `8K`)
  */
 export function snapResolution(tier, model = null) {
     const key = tierFromToken(tier, model);
@@ -210,7 +215,7 @@ export function snapResolution(tier, model = null) {
     if (!list || !list.length) return key.toUpperCase();
     const wanted = key.toUpperCase();
     if (list.includes(wanted)) return wanted;
-    const order = ['512', '1K', '1.5K', '2K', '3K', '4K'];
+    const order = ['512', '1K', '1.5K', '2K', '3K', '4K', '8K'];
     const rows = list
         .map((item) => ({ item, index: order.indexOf(String(item).toUpperCase()) }))
         .filter((row) => row.index >= 0)
@@ -266,7 +271,10 @@ export function inferResolution({ width, height }, model = null) {
     const maxSide = Math.max(width, height);
     const profile = imageModelProfile(model);
 
-    if (maxSide > 3072 && maxSide < 8192) return '4k';
+    // The tiers of the house, from the smallest to the largest. The `8K` tier is the
+    // ceiling of the Nano Banana family: the frame of eight thousand pixels.
+    if (maxSide >= 8192) return '8k';
+    if (maxSide > 3072) return '4k';
     if (maxSide >= 3072) return '3k';
     if (maxSide >= 2048) return '2k';
     if (maxSide >= 1024) return '1k';
@@ -512,7 +520,21 @@ export function imageSizeFields(size, model, resolution = null) {
     const explicitTier = caps.resolutionTiers ? snapResolution(resolution, model) : null;
     if (!value || value === 'auto') return explicitTier ? { resolution: explicitTier } : {};
     if (caps.resolutionTiers) {
-        if (/^\d+\s*x\s*\d+$/.test(value)) return { size: value.replace(/\s+/g, '') };
+        if (/^\d+\s*x\s*\d+$/.test(value)) {
+            // A family that is tuned by a **shape** does not take a pixel frame: the vendor
+            // builds the pixels itself, and the frame is turned into the shape it stands for.
+            if (caps.ratioFrame) {
+                const frame = parseImageSize(value);
+                if (frame) {
+                    const shape = parseAspectToken(`${frame.width}:${frame.height}`);
+                    return {
+                        aspect_ratio: (shape && nearestAspect(shape.ratio, supportedAspectRatios(model, 'image'))) || 'auto',
+                        ...(explicitTier ? { resolution: explicitTier } : {}),
+                    };
+                }
+            }
+            return { size: value.replace(/\s+/g, '') };
+        }
         // A tier named on its own — `512`, `2K`, or the pixel count `2048` — is the `resolution`
         // field, never `size`: a gateway that has no such frame drops the field and answers square.
         const tier = snapResolution(value, model);
@@ -727,7 +749,7 @@ export function paddedSizeToMinPixels(size, model = null) {
     return { width, height, originalWidth: source.width, originalHeight: source.height };
 }
 
-const PAD_RESOLUTIONS = ['512', '1k', '1.5k', '2k', '3k', '4k'];
+const PAD_RESOLUTIONS = ['512', '1k', '1.5k', '2k', '3k', '4k', '8k'];
 const PAD_ASPECT_RATIOS = [
     '1:1',
     '4:3',

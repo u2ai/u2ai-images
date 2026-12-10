@@ -99,10 +99,11 @@ Host options:
       --key-env <name>  The name of the variable of the system that carries the key.
 
 Background removal:
-  The cut-out is asked of bytedance-seed/seedream-5-5 and of openai/gpt-image-2.6-sunburst: both
-  carry an alpha channel natively, so the picture is asked for a transparent background and the
-  alpha of the answer is the answer. The mode auto takes the native alpha of the picture first,
-  then asks the model, and falls back to the local contour.
+  The cut-out is asked of bytedance-seed/seedream-5-5, of openai/gpt-image-2.6-sunburst and
+  of google/gemini-nano-banana-3: all three carry an alpha channel natively, so the picture is
+  asked for a transparent background and the alpha of the answer is the answer. The mode auto
+  takes the native alpha of the picture first, then asks the model, and falls back to the
+  local contour.
 
 Generation options:
   -m, --model <name>    Model override.
@@ -119,7 +120,7 @@ Generation options:
       --purpose <name>  Purpose: decompose | generate | edit | remove_background | upscale |
                         unrotate (aliases: isolate, isolate_object, rectify).
       --size <WxH>      Frame of the picture.
-      --resolution <tier>  Resolution tier: 512 | 1K | 1.5K | 2K | 3K | 4K.
+      --resolution <tier>  Resolution tier: 512 | 1K | 1.5K | 2K | 3K | 4K | 8K.
       --format <fmt>    Output format: png | jpeg | webp | gif | svg.
       --background <b>  Background: auto | opaque | transparent.
       --seed <n>        The seed that makes the answer repeatable (the models that keep it).

@@ -14,7 +14,7 @@ import { FAILURE, classifyFailure, createBackendPool } from '../src/openai/rotat
 import { isModelLimited, isModelUnknown, isRouteUnsupported } from '../src/openai/fallback.js';
 import { bodyStatus } from '@u2ai/shared/openai-errors';
 import { keyEnvFor, keyForBackend } from '../src/openai/backend-key.js';
-import { apimartBody, apimartModel, apimartRatio, apimartSize, isApimartHost } from '../src/openai/apimart.js';
+import { apimartBody, apimartModel, apimartRatio, apimartRatiosOf, apimartSize, apimartTiersOf, isApimartHost } from '../src/openai/apimart.js';
 
 test('a gateway that caps one model is its own kind of refusal', () => {
     const failure = classifyFailure({
@@ -106,7 +106,27 @@ test('the address of APIMart is recognized', () => {
 test('the model of APIMart is named without the vendor prefix', () => {
     assert.equal(apimartModel('bytedance-seed/seedream-5-5'), 'seedream-5-5');
     assert.equal(apimartModel('seedream-5-5'), 'seedream-5-5');
+    assert.equal(apimartModel('google/gemini-nano-banana-3'), 'gemini-nano-banana-3');
     assert.equal(apimartModel('openai/gpt-image-2.6-sunburst'), null);
+});
+
+test('Nano Banana 3 has a wider menu at APIMart than the rest of it', () => {
+    // The shapes of the family: the banners and the tapes are on the menu.
+    assert.ok(apimartRatiosOf('google/gemini-nano-banana-3').includes('1:8'));
+    assert.ok(apimartRatiosOf('google/gemini-nano-banana-3').includes('8:1'));
+    assert.equal(apimartRatiosOf('bytedance-seed/seedream-5-5').includes('1:8'), false);
+    // The tiers of the family: from a thousand pixels to eight thousand.
+    assert.deepEqual([...apimartTiersOf('google/gemini-nano-banana-3')], ['1K', '2K', '4K', '8K']);
+    assert.deepEqual([...apimartTiersOf('bytedance-seed/seedream-5-5')], ['1K', '1.5K', '2K']);
+    // The frame of the request: the shape is asked as a shape, the tier as a tier.
+    assert.deepEqual(
+        apimartSize({ size: '16:9', resolution: '4K', model: 'google/gemini-nano-banana-3' }),
+        { size: '16:9', resolution: '4K' },
+    );
+    // The references: the family takes fourteen, the rest of APIMart takes ten.
+    const body = apimartBody({ model: 'gemini-nano-banana-3', prompt: 'a cat', images: Array.from({ length: 20 }, () => 'data:image/png;base64,AA') });
+    assert.equal(body.image_urls.length, 14);
+    assert.equal(apimartBody({ model: 'seedream-5-5', prompt: 'a cat', images: Array.from({ length: 20 }, () => 'data:image/png;base64,AA') }).image_urls.length, 10);
 });
 
 test('the frame of APIMart is a shape plus a tier, or an exact frame', () => {
