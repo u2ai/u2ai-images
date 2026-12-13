@@ -37,11 +37,15 @@ test('the aliases name the same purpose', () => {
 test('the seedream draws every purpose and the cut-out has three models', () => {
     for (const purpose of PURPOSE_NAMES) {
         const models = purposeModels({}, purpose);
-        assert.equal(models[0], 'bytedance-seed/seedream-5-5', `${purpose} starts with the seedream`);
+        assert.equal(models[0], 
+            //'bytedance-seed/seedream-5-5', 
+            "google/gemini-nano-banana-3",
+            ` ${purpose} starts with the seedream`);
     }
     // The cut-out has its own short list: the two of the house and the Nano Banana of
     // Google, which carries an alpha channel natively too.
     assert.deepEqual(purposeModels({}, 'remove_background'), [
+        "google/gemini-nano-banana-3",
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'google/gemini-nano-banana-3',

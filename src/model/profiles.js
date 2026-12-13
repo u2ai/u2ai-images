@@ -235,7 +235,8 @@ export const IMAGE_MODEL_PROFILES = Object.freeze([
         qualities: ['auto', 'low', 'medium', 'high'],
         mask: true,
         maxImages: 4,
-        vector: true,
+        vector: false // not sure about correct support, needs additional API workarounds
+        //vector: true,
     }),
     Object.freeze({
         match: SEEDREAM,

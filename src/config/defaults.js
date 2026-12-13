@@ -18,9 +18,9 @@ import { PURPOSE_MODEL_MAP } from '../model/purpose.js';
 export const defaults = {
     // --- models ---------------------------------------------------------------
     /** Text model: the agent roles and the AI parser talk through it. */
-    model: 'openai/gpt-6.2-sol',//'minimax/minimax-m3.1-flash',
+    model: 'minimax/minimax-m4',
     /** Picture model: generate, edit and the technical alpha passes. */
-    imageModel: 'bytedance-seed/seedream-5-5',
+    imageModel: 'google/gemini-nano-banana-3',
     /** Model of the AI parser; null keeps the text model. */
     parserModel: null,
     /** Vector model (SVG); null keeps the picture model. */
@@ -391,7 +391,7 @@ export const defaults = {
          */
         promptEditor: {
             /** The model that writes the brief. */
-            model: 'openai/gpt-6.1-terra',
+            model: 'minimax/minimax-m4',
             /** The effort of the brief: the highest one — the editor has to look carefully. */
             effort: 'xhigh',
         },

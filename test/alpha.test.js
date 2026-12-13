@@ -275,18 +275,18 @@ test('the soft share tells a halo from a clean edge', async () => {
 test('the cut-out is asked of the models that carry an alpha natively', () => {
     const config = cloneDefaults();
     assert.deepEqual(alphaModels({ config }),
-        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3']);
+        ["google/gemini-nano-banana-3", 'bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
     // The model of the caller goes first when it is one of them.
     assert.deepEqual(alphaModels({ config, model: 'bytedance-seed/seedream-5-5' }),
-        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3']);
+        ['bytedance-seed/seedream-5-5', "google/gemini-nano-banana-3", 'openai/gpt-image-2.6-sunburst']);
     assert.deepEqual(alphaModels({ config, model: 'openai/gpt-image-2.6-sunburst' }),
-        ['openai/gpt-image-2.6-sunburst', 'bytedance-seed/seedream-5-5', 'google/gemini-nano-banana-3']);
+        ['openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3', 'bytedance-seed/seedream-5-5']);
     // The Nano Banana carries transparency natively too, so it is asked for a matte.
     assert.deepEqual(alphaModels({ config, model: 'google/gemini-nano-banana-3' }),
         ['google/gemini-nano-banana-3', 'bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
     // A model that cannot cut out is not asked for a cut-out.
     assert.deepEqual(alphaModels({ config, model: 'sourceful/riverflow-v2.6-pro' }),
-        ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3']);
+        ['google/gemini-nano-banana-3', 'bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
 });
 
 test('the prompt of the cut-out names the subject when it is given', () => {
@@ -323,7 +323,7 @@ test('an unusable first model answer falls back locally without another paid mod
         alphaMode: 'auto',
     });
     assert.equal(asked.length, 1, 'the second model is not asked by default');
-    assert.equal(asked[0], 'bytedance-seed/seedream-5-5');
+    assert.equal(asked[0], "google/gemini-nano-banana-3");//'bytedance-seed/seedream-5-5');
     assert.equal(result.changed, true, 'the local fallback finished the work');
 });
 
@@ -363,7 +363,7 @@ test('an unknown model is skipped before generation and the next cut-out model i
         alphaMode: 'auto',
     });
 
-    assert.deepEqual(asked, ['bytedance-seed/seedream-5-5', 'openai/gpt-image-2.6-sunburst']);
+    assert.deepEqual(asked, ["google/gemini-nano-banana-3", 'bytedance-seed/seedream-5-5'/*, 'openai/gpt-image-2.6-sunburst'*/]);
     assert.equal(result.changed, true);
     assert.equal(result.reason, 'model');
 });

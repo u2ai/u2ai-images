@@ -67,35 +67,41 @@ export function canonicalPurpose(purpose) {
  */
 export const PURPOSE_MODEL_MAP = Object.freeze({
     decompose: Object.freeze([
+        "google/gemini-nano-banana-3",
         'bytedance-seed/seedream-5-5',
         'sourceful/riverflow-v2.6-pro',
         'openai/gpt-image-2.6-sunburst',
         'google/gemini-nano-banana-3',
     ]),
     generate: Object.freeze([
+        "google/gemini-nano-banana-3",
         'bytedance-seed/seedream-5-5',
         'sourceful/riverflow-v2.6-pro',
         'openai/gpt-image-2.6-sunburst',
         'google/gemini-nano-banana-3',
     ]),
     edit: Object.freeze([
+        "google/gemini-nano-banana-3",
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'sourceful/riverflow-v2.6-pro',
         'google/gemini-nano-banana-3',
     ]),
     remove_background: Object.freeze([
+        "google/gemini-nano-banana-3",
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'google/gemini-nano-banana-3',
     ]),
     upscale: Object.freeze([
+        "google/gemini-nano-banana-3",
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'sourceful/riverflow-v2.6-pro',
         'google/gemini-nano-banana-3',
     ]),
     unrotate: Object.freeze([
+        "google/gemini-nano-banana-3",
         'bytedance-seed/seedream-5-5',
         'openai/gpt-image-2.6-sunburst',
         'sourceful/riverflow-v2.6-pro',
