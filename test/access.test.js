@@ -51,8 +51,15 @@ test('the symbolic link out of the root is refused', async () => {
   const outside = await tempDir();
   try {
     await writeFile(path.join(outside, 'data.txt'), 'no', 'utf8');
-    await symlink(outside, path.join(root, 'link'), 'dir');
-    await assert.rejects(() => resolveInside(root, 'link/data.txt'), /symbolic link leaves the working directory/);
+    // Ссылка **внутри** проекта может вести куда угодно: путь через неё запрещён.
+    await mkdir(path.join(root, 'inner'), { recursive: true });
+    await symlink(outside, path.join(root, 'inner', 'link'), 'dir');
+    await assert.rejects(() => resolveInside(root, 'inner/link/data.txt'), /symbolic link leaves the working directory/);
+    // Ссылка **самого корня** — это проект дома (`submodules -> ..\submodules`): путь
+    // через неё — часть проекта, и он не запрещён.
+    await symlink(outside, path.join(root, 'project'), 'dir');
+    const through = await resolveInside(root, 'project/data.txt');
+    assert.equal(through.rel, 'project/data.txt');
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
