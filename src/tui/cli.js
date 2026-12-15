@@ -95,6 +95,7 @@ export async function mainTui(argv = []) {
         cwd: process.cwd(),
         env: process.env,
         ascii: Boolean(parsed.flags.ascii),
+        name: 'ai-image',
         // **The worker belongs to the package**: the shell of the house is the same
         // everywhere, and the worker it watches is not.
         worker: WORKER_PATH,
