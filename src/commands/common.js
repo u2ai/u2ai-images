@@ -239,7 +239,7 @@ export async function createCommandClient({ config, env = process.env, renderer 
         cwd,
         env,
         tools: null,
-        mode: options?.mode ?? null,
+        mode: options?.textMode ?? options?.mode ?? null,
         onEvent: renderer
             ? (event) => renderer.event?.({ type: 'verbose', kind: 'info', text: `subagent: ${event?.status ?? ''}` })
             : null,

@@ -6,7 +6,7 @@
  */
 export { main, parseArgv, configOverrides } from './cli.js';
 export { mainTui } from './tui/cli.js';
-export { COMMANDS, HELP, commandNames } from './help.js';
+export { COMMANDS, HELP, commandNames, helpFor } from './help.js';
 export { createRenderer, createPlainRenderer, detectMode } from './cli/renderer.js';
 export { COLORS, paint } from './cli/colors.js';
 export { checkNodeVersion } from './cli/compatibility.js';

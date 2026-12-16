@@ -16,7 +16,7 @@
 
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { HELP, commandNames } from '../help.js';
+import { HELP, commandNames, helpFor } from '../help.js';
 import { parseArgv } from '../cli.js';
 import { createTuiApp } from '@u2ai/shared/tui-app';
 import { WORKER_PATH } from './worker-client.js';
@@ -57,12 +57,34 @@ export async function mainTui(argv = []) {
     const args = Array.isArray(argv) ? argv.map(String) : [];
     const parsed = parseArgv(args);
 
+    const wantsHelp = args.includes('--help') || args.includes('-h');
     if (parsed.flags.version || parsed.flags.v) {
         process.stdout.write(`${pkg.version}\n`);
         return 0;
     }
-    if (parsed.flags.help || parsed.flags.h) {
+    if (wantsHelp || parsed.flags.help || parsed.flags.h) {
+        const named = String(parsed.command ?? '').trim();
+        const target = named && named !== 'help' ? named : (named === 'help' ? parsed.positionals[0] ?? null : null);
+        if (target) {
+            const text = helpFor(target);
+            if (!text) {
+                process.stderr.write(`Unknown command "${target}". Run \`ai-image --help\` for the list.\n`);
+                return 2;
+            }
+            process.stdout.write(`${text}\n`);
+            return 0;
+        }
         process.stdout.write(`${HELP}\n`);
+        return 0;
+    }
+    if (parsed.command === 'help') {
+        const target = parsed.positionals[0] ?? null;
+        const text = target ? helpFor(target) : HELP;
+        if (!text) {
+            process.stderr.write(`Unknown command "${target}". Run \`ai-image --help\` for the list.\n`);
+            return 2;
+        }
+        process.stdout.write(`${text}\n`);
         return 0;
     }
 

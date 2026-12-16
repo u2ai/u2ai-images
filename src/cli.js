@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { loadConfig } from './config.js';
 import { checkNodeVersion, exitCodeFor } from './cli/compatibility.js';
 import { createRenderer, createPlainRenderer, detectMode } from './cli/renderer.js';
-import { COMMANDS, HELP, commandNames } from './help.js';
+import { COMMANDS, HELP, commandNames, helpFor } from './help.js';
 import { keyForBackend } from './openai/backend-key.js';
 import { isApimartHost } from './openai/apimart.js';
 
@@ -86,7 +86,6 @@ export function parseArgv(argv) {
             description: { type: 'string' },
             limit: { type: 'string' },
             'auto-tags': { type: 'boolean', default: false },
-            mode: { type: 'string' },
             filter: { type: 'string' },
             radius: { type: 'string' },
             amount: { type: 'string' },
@@ -199,7 +198,9 @@ export function parseArgv(argv) {
         batchFetch: parsed.values['batch-fetch'] === true,
         // The mode of the text work: 'auto' (the smart mode — through the sub-agent),
         // 'direct' (the own client of the package) or 'subagent' (the sub-agent only).
-        mode: parsed.values.direct === true
+        // It is NOT the `--mode` flag: `mode` above belongs to the command (compare, fit,
+        // assets use, …).
+        textMode: parsed.values.direct === true
             ? 'direct'
             : (parsed.values.subagent === true ? 'subagent' : 'auto'),
         verbose: parsed.values.verbose === true,
@@ -331,10 +332,7 @@ export function applyBackendOverride({ config, options, env = process.env }) {
  * @returns {Promise<number>} the exit code
  */
 export async function main(argv = process.argv.slice(2), { renderer: given = null, input = null } = {}) {
-    if (argv.includes('--help') || argv.includes('-h')) {
-        console.log(HELP);
-        return 0;
-    }
+    const wantsHelp = argv.includes('--help') || argv.includes('-h');
     if (argv.includes('--version')) {
         console.log(pkg.version);
         return 0;
@@ -347,13 +345,37 @@ export async function main(argv = process.argv.slice(2), { renderer: given = nul
     }
 
     const options = parseArgv(argv);
-    if (options.help) {
+    if (wantsHelp || options.help) {
+        // `ai-image <command> --help` and `ai-image help <command>` show the help of that
+        // command; without a command (or of `help`) the whole table.
+        const target = options.command && options.command !== 'help'
+            ? options.command
+            : (options.command === 'help' ? options.positionals[0] ?? null : null);
+        if (target) {
+            const text = helpFor(target);
+            if (!text) {
+                console.error(`Unknown command "${target}". Run \`ai-image --help\` for the list.`);
+                return 2;
+            }
+            console.log(text);
+            return 0;
+        }
         console.log(HELP);
         return 0;
     }
     if (!options.command) {
         console.error('No command. Run `ai-image --help` for the list.');
         return 2;
+    }
+    if (options.command === 'help') {
+        const target = options.positionals[0] ?? null;
+        const text = target ? helpFor(target) : HELP;
+        if (!text) {
+            console.error(`Unknown command "${target}". Run \`ai-image --help\` for the list.`);
+            return 2;
+        }
+        console.log(text);
+        return 0;
     }
     if (!commandNames().includes(options.command)) {
         console.error(`Unknown command "${options.command}". Run \`ai-image --help\` for the list.`);

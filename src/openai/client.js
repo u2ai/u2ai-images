@@ -1544,9 +1544,16 @@ export async function createClient({ config, env = process.env, signal = null, o
                 textModelProfile(candidate),
             );
             const body = buildResponsesBody({
-                model: candidate, instructions, input, tools, toolChoice, store, text,
+                model: candidate, instructions, input, tools,
+                toolChoice: tools?.length ? (toolChoice ?? 'auto') : toolChoice,
+                store, text,
                 effort: level,
                 summary: summary ?? config?.reasoning?.summary ?? null,
+                // The gateway switches (RouterAI): the reasoning text of the answer and the
+                // strict JSON schema. A host that refuses one drops it by name in `call`.
+                includeReasoning: config?.includeReasoning ?? true,
+                structuredOutputs: config?.structuredOutputs ?? true,
+                parallelToolCalls: tools?.length ? (config?.parallelToolCalls ?? true) : null,
             });
             // The name of the request is the hash of its body: the same question always has the
             // same name, in this run and in the next one.

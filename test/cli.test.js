@@ -132,10 +132,29 @@ test('the numbers of the picture are read as numbers', () => {
 });
 
 test('the help and the version end with the code 0', async () => {
-    const help = await run(process.execPath, [binary, '--help']);
+    const help = await runCli(['--help']);
+    assert.equal(help.code, 0);
     assert.match(help.stdout, /ai-image/);
-    const version = await run(process.execPath, [binary, '--version']);
+    const version = await runCli(['--version']);
+    assert.equal(version.code, 0);
     assert.match(version.stdout.trim(), /^\d+\.\d+\.\d+/);
+});
+
+test('the help of a command is shown, and an unknown one is the code 2', async () => {
+    const one = await runCli(['generate', '--help']);
+    assert.equal(one.code, 0);
+    assert.match(one.stdout, /ai-image generate/);
+    assert.match(one.stdout, /--purpose/);
+    const named = await runCli(['help', 'assets']);
+    assert.equal(named.code, 0);
+    assert.match(named.stdout, /assets/);
+    assert.match(named.stdout, /--tags/);
+    const both = await runCli(['assets', '--help']);
+    assert.equal(both.code, 0);
+    assert.match(both.stdout, /ai-image assets/);
+    const unknown = await runCli(['help', 'nonsense']);
+    assert.equal(unknown.code, 2);
+    assert.match(unknown.stderr, /Unknown command/);
 });
 
 test('an unknown command ends with the code 2', async () => {

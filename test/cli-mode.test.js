@@ -14,9 +14,12 @@ import { withTextBridge } from '../src/agent/text-bridge.js';
 import { startFakeApi } from './helpers/fake-api.js';
 
 test('the flags of the mode are read', () => {
-    assert.equal(parseArgv(['process', 'a fox']).mode, 'auto');
-    assert.equal(parseArgv(['process', 'a fox', '--direct']).mode, 'direct');
-    assert.equal(parseArgv(['process', 'a fox', '--subagent']).mode, 'subagent');
+    assert.equal(parseArgv(['process', 'a fox']).textMode, 'auto');
+    assert.equal(parseArgv(['process', 'a fox', '--direct']).textMode, 'direct');
+    assert.equal(parseArgv(['process', 'a fox', '--subagent']).textMode, 'subagent');
+    // The `--mode` flag of a command is not the mode of the text work.
+    assert.equal(parseArgv(['assets', 'use', 'logo', '--mode', 'url']).mode, 'url');
+    assert.equal(parseArgv(['assets', 'use', 'logo', '--mode', 'url']).textMode, 'auto');
 });
 
 test('the mode of the run is the decision of the flags and of the config', () => {

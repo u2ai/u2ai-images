@@ -2,7 +2,7 @@
  * @file src/help.js
  * @module help
  * @purpose The command table and the help text of `ai-image`.
- * @exports COMMANDS, HELP, commandNames
+ * @exports COMMANDS, HELP, commandNames, helpFor
  * @ai.hint keep
  */
 
@@ -32,13 +32,95 @@ export const COMMANDS = Object.freeze([
     { name: 'draw', summary: 'Draw a picture locally: shapes and text, without a model.', usage: 'ai-image draw <drawing.json>' },
     { name: 'filter', summary: 'The local filters of a picture: blur, sharpen, colours, grey.', usage: 'ai-image filter <file> --filter blur|sharpen|modulate|grayscale' },
     { name: 'info', summary: 'Tell what a picture is: format, frame, alpha, weight.', usage: 'ai-image info <file>' },
-    { name: 'b64', summary: 'The bytes of a picture as a data URL — so a model can see it.', usage: 'ai-image b64 <file> [--mode url|base64|bytes]' },
+    { name: 'b64', summary: 'The bytes of a picture as a data URL — so a model can see it.', usage: 'ai-image b64 <file> [--as url|base64|bytes]' },
     { name: 'purpose', summary: 'Show the purpose map and the model each purpose resolves to.', usage: 'ai-image purpose [--list]' },
-    { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>]' },
-    { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|use|tag|rm|restore|purge|tags|path' },
+    { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>] [--reference <file>]' },
+    { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|use|tag|rm|restore|purge|tags|path [args]' },
     { name: 'config', summary: 'Create, show or locate the configuration.', usage: 'ai-image config [init|show|path]' },
     { name: 'acp', summary: 'Run the Agent Client Protocol agent: stdio, for an editor.', usage: 'ai-image acp' },
+    { name: 'help', summary: 'Show the help of a command.', usage: 'ai-image help [command]' },
 ]);
+
+/**
+ * The extra notes of a command: its modes, sub-commands and the flags that are easy to
+ * confuse. Shown by `ai-image <command> --help` and `ai-image help <command>`.
+ * @type {Readonly<Record<string, { notes: string[], flags?: string[] }>>}
+ */
+const COMMAND_NOTES = Object.freeze({
+    generate: {
+        notes: [
+            'The prompt comes from the arguments or from stdin (a pipe).',
+            '`--format svg` draws a vector document; `--purpose` picks the model of the task.',
+            'Without `--out` the picture lands in the output directory (`.ai/assets` by default, or `image.outputDir`).',
+        ],
+    },
+    edit: {
+        notes: [
+            'The first positional is the source picture; the prompt follows it.',
+            '`--reference <file>` adds another reference picture (repeatable); `--purpose remove_background` cuts the subject out.',
+        ],
+    },
+    vectorize: { notes: ['A raster picture becomes an SVG document. Without `--out` the SVG lies next to the source (`<name>.svg`).'] },
+    svg: {
+        notes: [
+            'Modes: edit | polish | inspect | draw (the mode is the first word, otherwise the first word is the file and the mode is edit).',
+            '`ai-image svg inspect logo.svg` — name the problems (exit code 1 when there are some).',
+            '`ai-image svg polish logo.svg` — local tidy. `ai-image svg edit logo.svg "what to change"` — a text model edits the document.',
+            '`ai-image svg draw logo.svg "a fox badge" --width 512 --height 512` — draw a document from nothing with a text model.',
+        ],
+    },
+    decorate: { notes: ['`--kind css` writes a CSS rule into styles/decor/, `--kind svg` an SVG file into assets/decor/. `--image` adds a reference picture.'] },
+    crop: { notes: ['`--x --y --width --height` cuts a box; `--trim` cuts its padding off instead (`--fuzz`, `--transparent-only`).'] },
+    pad: { notes: ['Grows the canvas to `--width x --height`, the picture keeps its place. `--color` is any CSS color or `transparent`.'] },
+    fit: { notes: ['Modes: `--mode contain | cover | fill` (default cover).'] },
+    resize: { notes: ['Give `--width`, `--height`, `--max-side` or `--factor`; the missing side keeps the proportions.'] },
+    enhance: { notes: ['`--scale <n>` is how many times bigger the model is asked to draw (2 by default).'] },
+    trim: { notes: ['`--fuzz <0-255>` is the tolerance of the edge; `--transparent-only` trims only transparent pixels.'] },
+    split: { notes: ['`--rows` and `--cols`; without `--out` the tiles are written next to the source (`<name>-tiles/`).'] },
+    alpha: { notes: ['`--alpha-mode auto|mask|contour|flat|key|off`, `--subject "<object>"` to keep, `--attempts <n>` paid model attempts.'] },
+    background: { notes: ['Same flags as `alpha`; the result is a PNG with a transparent background (`<name>-background.png`).'] },
+    compare: { notes: ['`--mode sheet | difference | both`, `--layout row | column | grid`, `--labels`, `--gap`, `--frame`.'] },
+    draw: { notes: ['The drawing is JSON (a file or an inline JSON argument): `{ "width": 800, "height": 600, "shapes": [ ... ] }`.'] },
+    filter: { notes: ['`--filter blur | sharpen | modulate | grayscale`; the local knobs: `--radius`, `--amount`, `--brightness`, `--saturation`, `--hue`.'] },
+    info: { notes: ['Prints the format, the frame, the bytes, the alpha, the animation and the purpose of the picture.'] },
+    b64: { notes: ['`--as url` (default) prints a data URL, `--as base64` only the payload, `--as bytes` the type and the size. In `--json` the payload is in the JSON object.'] },
+    purpose: { notes: ['Lists the purposes (decompose, generate, edit, remove_background, upscale, unrotate) and the model each resolves to.'] },
+    process: { notes: ['The agentic pipeline over a task: plan, make, check, note. `--image <file>` gives the source, `--reference <file>` extra references.'] },
+    assets: {
+        notes: [
+            'Actions: add <file> --tags a,b | list | search "<words>" | show <name> | use <name> --mode path|url|base64|bytes | tag <name> <tags> | rm <name> | restore <name> | purge <name> | tags | path',
+            '`add` takes `--name`, `--collection`, `--description`, `--store blob|external`, `--auto-tags` (a model names tags).',
+            'The library lives in ~/.ai-assets (AI_ASSETS_HOME changes it). `rm` is soft: the file stays.',
+            'In PowerShell quote the tag list: --tags "logo,sign" (an unquoted comma splits the argument).',
+        ],
+    },
+    config: { notes: ['`init` creates ~/.ai-image/config.json, `show` prints the resolved config (secrets shortened), `path` prints the file path.'] },
+    acp: { notes: ['Speaks the Agent Client Protocol over stdin/stdout for an editor.'] },
+});
+
+/**
+ * The help text of one command.
+ * @param {string} name the command name
+ * @returns {string|null} null when the command is unknown
+ * @exports
+ * @ai.hint pure
+ */
+export function helpFor(name) {
+    const key = String(name ?? '').trim().toLowerCase();
+    const command = COMMANDS.find((item) => item.name === key && item.name !== 'help');
+    if (!command) return null;
+    const notes = COMMAND_NOTES[key]?.notes ?? [];
+    return [
+        `ai-image ${command.name} — ${command.summary}`,
+        '',
+        'Usage:',
+        `  ${command.usage}`,
+        ...(notes.length ? ['', 'Notes:', ...notes.map((line) => `  ${line}`)] : []),
+        '',
+        'Shared options: --out <file|dir>, --json, --dry-run, --verbose, -c/--config <path>, -h/--help.',
+        'Run `ai-image --help` for every command and the full list of options.',
+    ].join('\n');
+}
 
 /**
  * The names of every command, in the order of the table.
@@ -150,7 +232,11 @@ Local options:
       --fuzz <n>        How far a color may differ and still be the same edge (0-255).
       --transparent-only  Trim only the transparent edges.
       --rows <n> --cols <n>  Grid of the split.
-      --mode <name>     Mode of the command (fit, compare, alpha).
+      --mode <name>     Mode of the command: compare (sheet|difference|both), fit (contain|cover|fill,
+                        the default), alpha (auto|mask|contour|flat|key|off) or assets use
+                        (path|url|base64|bytes). Not the mode of the text work — use --direct
+                        or --subagent for that.
+      --as <name>       The shape of the answer of \`b64\`: url | base64 | bytes.
       --alpha-mode <name>  Alpha mode: auto | mask | contour | flat | key | off.
                            The mode mask asks the model to cut the subject out; the mode auto
                            takes the native alpha of the picture first.
@@ -227,6 +313,10 @@ Examples:
   ai-image filter photo.png --filter blur --radius 3     a local filter, no model is paid
   ai-image draw drawing.json                            shapes and text, drawn locally
   ai-image info photo.png --json
+  ai-image b64 photo.png                           a data URL the model can see
+  ai-image b64 photo.png --as bytes                the type and the size only
+  ai-image generate --help                         the help of one command
+  ai-image help assets                             the actions and flags of assets
   ai-image purpose
   ai-image process "cut the background of logo.png" --batch
   ai-image process "cut the background of logo.png" --batch-fetch
