@@ -35,7 +35,7 @@ import {
 import { applyGeneratedAlphaMask } from '../image/alpha.js';
 import { applyFilter } from '../image/filters.js';
 import { enhancePicture } from '../image/enhance.js';
-import { vectorizePicture } from '../image/vectorize.js';
+import { vectorizeAsset } from '../roles/vectorizer.js';
 import { editSvgDocument, tidySvgAsset } from '../roles/svg-editor.js';
 import { drawSvgDocument } from '../roles/svg-drawer.js';
 import { vectorModelFor } from '../model/vector.js';
@@ -349,7 +349,7 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
             const output = args.output
                 ? await abs(args.output, { forWrite: true })
                 : await abs(`${args.input}.svg`, { forWrite: true });
-            const result = await vectorizePicture({
+            const result = await vectorizeAsset({
                 client,
                 config,
                 input,
@@ -360,7 +360,8 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 signal,
                 maxBytes,
             });
-            return { file: result.rel, model: result.model, colors: result.colors, suitable: result.suitable };
+            if (!result.ok) throw new Error(`The SVG was not saved: ${result.reason}`);
+            return { file: result.path, model: result.model, colors: result.colors, suitable: result.suitable, notes: result.notes };
         },
 
         /**

@@ -46,25 +46,7 @@ export async function prepareRaster({ input, cwd = process.cwd(), config = null,
     const assessment = await assessVectorSource({ input: abs, cwd, engine, maxColors: ceiling });
     let trimmed = false;
     let file = abs;
-    // The transparent border of a logo is cut off before the tracing: it would end up in the
-    // document as an empty rectangle.
-    try {
-        const { trimPicture } = await import('../image/tools.js');
-        const trimmedTo = path.join(tempDir ?? path.dirname(abs), `${path.parse(abs).name}-trim.png`);
-        const result = await trimPicture({
-            input: abs,
-            output: trimmedTo,
-            transparentOnly: true,
-            cwd,
-            engine,
-        });
-        if (result.changed) {
-            trimmed = true;
-            file = trimmedTo;
-        }
-    } catch {
-        // The trimming is a preparation, not a requirement: the tracing may go on without it.
-    }
+    // The transparent margins are part of the source's layout and must not disappear.
     const colors = assessment.colors ?? await rasterColorCount({ input: file, cwd, engine }).catch(() => null);
     return {
         file,
@@ -91,11 +73,38 @@ export async function checkDocument({ bytes }) {
     if (!/<svg[\s>]/i.test(text)) {
         return { ok: false, reason: 'the answer is not an SVG document', width: null, height: null };
     }
+    if (/<(?:script|foreignObject|image)\b/i.test(text) || /\son\w+\s*=/i.test(text)) {
+        return { ok: false, reason: 'the SVG contains active content or an embedded image', width: null, height: null };
+    }
     const rendered = await svgToPng(Buffer.from(bytes)).catch(() => null);
     if (!rendered) {
         return { ok: false, reason: 'the document does not open', width: null, height: null };
     }
     return { ok: true, reason: 'opened', width: rendered.width, height: rendered.height };
+}
+
+/** Compare the rendered alpha mask and aspect ratio against the original raster. */
+async function checkFidelity(input, bytes, check) {
+    const sharp = (await import('sharp')).default;
+    const original = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width, height } = original.info;
+    if (!width || !height || Math.abs((check.width / check.height) / (width / height) - 1) > 0.02) {
+        return 'the SVG aspect ratio differs from the source';
+    }
+    const rendered = await svgToPng(bytes);
+    const actual = await sharp(rendered.png).resize(width, height, { fit: 'fill' }).ensureAlpha().raw().toBuffer();
+    let sourceTransparent = 0;
+    let mismatch = 0;
+    const count = width * height;
+    for (let i = 3; i < original.data.length; i += 4) {
+        const sourceEmpty = original.data[i] < 16;
+        if (sourceEmpty) sourceTransparent++;
+        if (sourceEmpty && actual[i] > 240) mismatch++;
+    }
+    if (sourceTransparent > count * 0.05 && mismatch > Math.max(count * 0.02, sourceTransparent * 0.1)) {
+        return 'the SVG fills transparent areas of the source';
+    }
+    return null;
 }
 
 /**
@@ -138,9 +147,13 @@ export async function vectorizeAsset({
             maxBytes,
         });
         const bytes = await readFile(temporarySvg).catch(() => null);
-        const check = bytes
+        let check = bytes
             ? await checkDocument({ bytes })
             : { ok: false, reason: 'the document was not written', width: null, height: null };
+        if (check.ok) {
+            const reason = await checkFidelity(inputAbs, bytes, check);
+            if (reason) check = { ...check, ok: false, reason };
+        }
         if (!check.ok) {
             notes.push(check.reason);
         } else {

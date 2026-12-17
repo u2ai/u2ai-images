@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import { decodeRgba, encodeRgba } from '../src/image/raster.js';
 import { vectorizeAsset } from '../src/roles/vectorizer.js';
+import { createImageTools } from '../src/agent/tools.js';
 
 async function tempDir() {
     return await mkdtemp(path.join(os.tmpdir(), 'ai-image-vectorizer-'));
@@ -44,7 +45,7 @@ function clientFor(svg, onImage = () => {}) {
     };
 }
 
-test('manual vectorization trims into temp storage, validates, then writes the SVG', async () => {
+test('manual vectorization preserves the source canvas, validates, then writes the SVG', async () => {
     const cwd = await tempDir();
     const input = path.join(cwd, 'logo.png');
     const output = path.join(cwd, 'assets', 'logo.svg');
@@ -54,7 +55,7 @@ test('manual vectorization trims into temp storage, validates, then writes the S
 
     const result = await vectorizeAsset({
         client: clientFor(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="#e6283c"/></svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect x="2" y="2" width="4" height="4" fill="#e6283c"/></svg>',
             (image) => { uploaded = image; },
         ),
         input,
@@ -65,11 +66,48 @@ test('manual vectorization trims into temp storage, validates, then writes the S
     assert.equal(result.ok, true);
     assert.equal(result.path, 'assets/logo.svg');
     assert.equal(result.model, 'offline-vector-model');
-    assert.match(uploaded.filename, /-trim\.png$/);
-    assert.notDeepEqual(uploaded.bytes, source, 'the trimmed raster is the image sent to the model');
-    assert.equal((await decodeRgba(uploaded.bytes)).width, 4);
+    assert.match(uploaded.filename, /logo\.png$/);
+    assert.deepEqual(uploaded.bytes, source);
+    assert.equal((await decodeRgba(uploaded.bytes)).width, 8);
     assert.match((await readFile(output, 'utf8')), /^<svg/);
     assert.deepEqual((await readdir(cwd)).sort(), ['assets', 'logo.png']);
+});
+
+test('a filled transparent background is rejected without replacing the output', async () => {
+    const cwd = await tempDir();
+    const input = path.join(cwd, 'logo.png');
+    const output = path.join(cwd, 'logo.svg');
+    await writeFile(input, await paddedLogo());
+    await writeFile(output, 'keep existing');
+    const result = await vectorizeAsset({
+        client: clientFor('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="black"/></svg>'),
+        input, output, cwd,
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /transparent areas/);
+    assert.equal(await readFile(output, 'utf8'), 'keep existing');
+});
+
+test('the agent vectorization tool uses the same validation', async () => {
+    const cwd = await tempDir();
+    await writeFile(path.join(cwd, 'logo.png'), await paddedLogo());
+    await writeFile(path.join(cwd, 'logo.svg'), 'keep existing');
+    const tools = createImageTools({ cwd, client: clientFor('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>') });
+    await assert.rejects(tools.vectorize_image({ input: 'logo.png', output: 'logo.svg' }), /transparent areas/);
+    assert.equal(await readFile(path.join(cwd, 'logo.svg'), 'utf8'), 'keep existing');
+});
+
+test('a distorted aspect ratio and embedded rasters are rejected', async () => {
+    const cwd = await tempDir();
+    const input = path.join(cwd, 'logo.png');
+    await writeFile(input, await paddedLogo());
+    for (const svg of [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 8"><circle cx="4" cy="4" r="2"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><image href="data:image/png;base64,AA=="/></svg>',
+    ]) {
+        const result = await vectorizeAsset({ client: clientFor(svg), input, output: path.join(cwd, 'result.svg'), cwd });
+        assert.equal(result.ok, false);
+    }
 });
 
 test('an invalid SVG is not saved and does not replace an existing document', async () => {
