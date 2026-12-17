@@ -2010,6 +2010,14 @@ export async function createClient({ config, env = process.env, signal = null, o
                     const cropped = padding /*&& paddingOutput === 'crop'*/
                         ? await cropPayloads(answer.payloads, padding, adapter)
                         : answer.payloads;
+                    if (purpose === 'remove_background' && sourceFrame?.width && sourceFrame?.height) {
+                        for (const payload of cropped) {
+                            const actual = readImageSizeSafe(Buffer.from(payload, 'base64'));
+                            if (!actual?.width || !actual?.height || Math.abs((actual.width / actual.height) / (sourceFrame.width / sourceFrame.height) - 1) > 0.02) {
+                                throw new ApiError('The background-removal model returned a different aspect ratio; refusing to crop or pad the subject.', { code: 'INVALID_IMAGE_FRAME' });
+                            }
+                        }
+                    }
                     // The frame of the answer is the vendor's own: a model that draws the
                     // picture itself answers in the shape and the tier it was asked for. The
                     // answer goes back on the frame that was asked for, so the picture of

@@ -47,6 +47,7 @@ export const COMMANDS = Object.freeze([
  * @type {Readonly<Record<string, { notes: string[], flags?: string[] }>>}
  */
 const COMMAND_NOTES = Object.freeze({
+    background: { notes: ['`--trim` removes transparent margins after a successful cutout; without it the original canvas is kept. Use it for tightly bounded assets, not when the original alignment is needed.'] },
     generate: {
         notes: [
             'The prompt comes from the arguments or from stdin (a pipe).',

@@ -451,6 +451,20 @@ test('the cut-out is asked at the tier of the source, so the picture keeps its s
     assert.equal(asked[0].resolution, '2K', 'the tier of the source is named');
 });
 
+test('a model cutout with a different aspect ratio is refused without damaging the source', async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, 'board.png');
+    const source = await solidPng(264, 237, { r: 180, g: 90, b: 20, a: 255 });
+    await writeFile(file, source);
+    const client = { images: { async edit() {
+        return { images: [{ bytes: await solidPng(264, 213, { r: 180, g: 90, b: 20, a: 255 }) }] };
+    } } };
+    const result = await applyGeneratedAlphaMask({ client, config: cloneDefaults(), file, alphaMode: 'mask' });
+    assert.equal(result.changed, false);
+    assert.match(result.error.message, /different aspect ratio/);
+    assert.deepEqual(await readFile(file), source);
+});
+
 test('the cut-out lands on the frame of the source, with the subject in its place', async () => {
     const dir = await tempDir();
     const file = path.join(dir, 'a.png');

@@ -11,7 +11,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { encodeRgba } from '../src/image/raster.js';
+import { decodeRgba, encodeRgba } from '../src/image/raster.js';
 import { cloneDefaults } from '../src/config/defaults.js';
 import { run as runCrop } from '../src/commands/crop.js';
 import { run as runFit } from '../src/commands/fit.js';
@@ -300,6 +300,26 @@ test('background and alpha plan one paid model attempt by default and honor an e
         });
         assert.equal(explicitRun.json[0].attempts, 3);
     }
+});
+
+test('background trim removes transparent bottom padding without changing the source', async () => {
+    const dir = await tempDir();
+    const data = Buffer.alloc(20 * 20 * 4);
+    for (let y = 0; y < 15; y++) {
+        for (let x = 0; x < 20; x++) {
+            const i = (y * 20 + x) * 4;
+            data[i] = 200;
+            data[i + 3] = 255;
+        }
+    }
+    const source = await encodeRgba({ width: 20, height: 20, data }, { format: 'png' });
+    await writeFile(path.join(dir, 'board.png'), source);
+    const { renderer } = fakeRenderer();
+    await runBackground({ options: options({ positionals: ['board.png'], out: 'tight.png', trim: true }), renderer, config: cloneDefaults(), cwd: dir });
+    const result = await decodeRgba(await readFile(path.join(dir, 'tight.png')));
+    assert.equal(result.width, 20);
+    assert.equal(result.height, 15);
+    assert.deepEqual(await readFile(path.join(dir, 'board.png')), source);
 });
 
 test('a generation dry run does not require or attempt to load a measurer', async () => {

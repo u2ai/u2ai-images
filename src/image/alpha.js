@@ -360,6 +360,11 @@ export async function askModel({
         if (!MASK_EXT.test(`.${out.ext}`)) {
             return { error: new Error(`The model returned not a raster (${out.ext}).`) };
         }
+        const answerFrame = await decodeRgba(reply, engine).catch(() => null);
+        if (info?.width && info?.height && answerFrame?.width && answerFrame?.height
+            && Math.abs((answerFrame.width / answerFrame.height) / (info.width / info.height) - 1) > 0.02) {
+            return { error: new Error('The background-removal model returned a different aspect ratio; refusing to crop or pad the subject.') };
+        }
         // The answer comes back in the frame of the **model**: a family that builds the pixels
         // itself (the Nano Banana of Google) draws the shape and the tier it was asked for, not
         // the frame of the source. The answer is therefore put back on the frame of the source

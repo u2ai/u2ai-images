@@ -11,6 +11,7 @@
 import path from 'node:path';
 import { copyFile, mkdir } from 'node:fs/promises';
 import { alphaFormatWarning, applyGeneratedAlphaMask } from '../image/alpha.js';
+import { trimPicture } from '../image/tools.js';
 import {
     createCommandClient,
     localTarget,
@@ -51,6 +52,7 @@ export async function run(ctx) {
         output: path.relative(cwd, output).split(path.sep).join('/'),
         mode,
         attempts,
+        trim: options.trim === true,
         ...(subject ? { subject } : {}),
     };
     if (options.dryRun) return reportPlan({ options, renderer }, plan);
@@ -77,16 +79,24 @@ export async function run(ctx) {
         if (!result.changed && result.reason !== 'already') {
             renderer.line('warn', `The background was not removed: ${result.reason}.`);
         }
+        let trimmed = null;
+        if (options.trim === true && (result.changed || result.reason === 'already')) {
+            trimmed = await trimPicture({
+                input: output, output, transparentOnly: true, cwd,
+                engine: config?.image?.rasterEngine ?? 'auto',
+            });
+        }
         return reportResult({ options, renderer }, {
             command: 'background',
             mode,
             attempts,
             changed: result.changed,
             reason: result.reason,
+            ...(trimmed ? { trim: trimmed } : {}),
             ...(result.model ? { model: result.model } : {}),
             files: [path.relative(cwd, output).split(path.sep).join('/')],
             text: result.changed
-                ? `the background is removed (${result.reason})${result.model ? ` by ${result.model}` : ''}`
+                ? `the background is removed (${result.reason})${result.model ? ` by ${result.model}` : ''}${trimmed?.changed ? '; transparent margins trimmed' : ''}`
                 : `the background was not removed: ${result.reason}`,
         });
     } finally {
