@@ -259,12 +259,21 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 width: args.width ?? null,
                 height: args.height ?? null,
                 trim: args.trim === true,
+                smart: args.smart === true,
+                aspect: args.aspect ?? null,
+                focus: args.focus ?? null,
                 cwd,
                 engine,
                 maxBytes,
                 signal,
             });
-            return { file: rel(output), width: result.width, height: result.height, changed: result.changed };
+            return {
+                file: rel(output),
+                width: result.width,
+                height: result.height,
+                changed: result.changed,
+                ...(result.box ? { box: result.box } : {}),
+            };
         },
 
         /**
@@ -303,6 +312,7 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 width: args.width,
                 height: args.height,
                 fit: args.fit ?? 'cover',
+                focus: args.focus ?? null,
                 cwd,
                 engine,
                 maxBytes,

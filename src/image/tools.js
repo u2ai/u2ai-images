@@ -37,8 +37,8 @@ import { padImage } from './padding.js';
 import { downscaleImage } from './downscale.js';
 import { upscaleImage } from './upscale.js';
 
-/** The ways a picture is fitted into a frame. */
-export const FIT_MODES = Object.freeze(['contain', 'cover', 'fill']);
+/** The ways a picture is fitted into a frame. `smart` is cover with a content-aware box. */
+export const FIT_MODES = Object.freeze(['contain', 'cover', 'fill', 'smart']);
 
 /**
  * The absolute path of a file of the working directory.
@@ -95,10 +95,38 @@ export async function pictureInfo({ input, cwd = process.cwd(), engine = 'auto' 
 export async function cropPicture({
     input, output, x = 0, y = 0, width = null, height = null, trim = false,
     fuzz = 6, transparentOnly = false, cwd = process.cwd(), signal = null, engine = 'auto',
-    maxBytes = null,
+    maxBytes = null, smart = false, aspect = null, focus = null, step = null,
+    minScale = null, maxScale = null,
 }) {
     await readPicture({ input, cwd, maxBytes });
     const before = await rasterInfo(toAbs(cwd, input), { cwd, engine });
+    if (smart === true) {
+        const { smartCropRegion } = await import('./smartcrop.js');
+        const region = await smartCropRegion({
+            input: toAbs(cwd, input), aspect, focus, step, minScale, maxScale, engine, cwd,
+        });
+        const result = await rasterCrop({
+            input: toAbs(cwd, input),
+            output: toAbs(cwd, output),
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height,
+            cwd,
+            signal,
+            engine,
+        });
+        return {
+            rel: result.rel,
+            bytes: result.bytes,
+            width: result.width,
+            height: result.height,
+            changed: true,
+            reason: 'smart-crop',
+            source: { width: before.width, height: before.height },
+            box: region,
+        };
+    }
     if (trim) {
         const result = await rasterTrim({
             input: toAbs(cwd, input),
@@ -196,14 +224,14 @@ export async function padPicture({
  * @ai.hint io
  */
 export async function fitPicture({
-    input, output, width, height, fit = 'cover', cwd = process.cwd(), signal = null,
+    input, output, width, height, fit = 'cover', focus = null, cwd = process.cwd(), signal = null,
     engine = 'auto', maxBytes = null,
 }) {
     if (!FIT_MODES.includes(fit)) {
         throw new Error(`The fit mode must be one of: ${FIT_MODES.join(', ')}.`);
     }
     const bytes = await readPicture({ input, cwd, maxBytes });
-    const fitted = await rasterFitToFrame({ bytes, width, height, fit, engine });
+    const fitted = await rasterFitToFrame({ bytes, width, height, fit, focus, engine });
     if (!fitted) throw new Error(`The picture cannot be read: ${input}`);
     const outAbs = toAbs(cwd, output);
     await mkdir(path.dirname(outAbs), { recursive: true });

@@ -35,18 +35,21 @@ export async function run(ctx) {
     const width = numberOption(options.width, '--width', { min: 1 });
     const height = numberOption(options.height, '--height', { min: 1 });
     const trim = options.trim === true;
+    const smart = options.smart === true;
     const fuzz = numberOption(options.fuzz, '--fuzz', { min: 0, max: 255 }) ?? 6;
-    if (!trim && (!width || !height)) {
-        throw usageError('Give the width and the height of the box, or ask for a trim.');
+    if (!trim && !smart && (!width || !height)) {
+        throw usageError('Give the width and the height of the box, ask for a trim, or ask for a smart crop (--smart --aspect 16:9).');
     }
-    const output = localTarget({ options, cwd, input, suffix: trim ? 'trim' : 'crop' });
+    const output = localTarget({ options, cwd, input, suffix: trim ? 'trim' : (smart ? 'smart' : 'crop') });
 
     const plan = {
         command: 'crop',
         input,
         output: path.relative(cwd, output).split(path.sep).join('/'),
-        box: trim ? null : { x, y, width, height },
+        box: trim || smart ? null : { x, y, width, height },
         trim,
+        smart,
+        ...(smart ? { aspect: options.aspect ?? null, focus: options.focus ?? null } : {}),
         fuzz,
     };
     if (options.dryRun) return reportPlan({ options, renderer }, plan);
@@ -59,6 +62,9 @@ export async function run(ctx) {
         width,
         height,
         trim,
+        smart,
+        aspect: options.aspect ?? null,
+        focus: options.focus ?? null,
         fuzz,
         transparentOnly: options.transparentOnly === true,
         cwd,
@@ -72,9 +78,12 @@ export async function run(ctx) {
         height: result.height,
         changed: result.changed,
         reason: result.reason,
+        ...(result.box ? { box: { x: result.box.x, y: result.box.y, width: result.box.width, height: result.box.height } } : {}),
         files: [path.relative(cwd, path.resolve(cwd, output)).split(path.sep).join('/')],
         text: trim
             ? `the padding is off: ${result.width}x${result.height} (${result.reason})`
-            : `the box is cut out: ${result.width}x${result.height}`,
+            : (smart
+                ? `the smart crop is cut out: ${result.width}x${result.height} at ${result.box?.x ?? 0},${result.box?.y ?? 0}`
+                : `the box is cut out: ${result.width}x${result.height}`),
     });
 }

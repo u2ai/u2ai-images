@@ -57,6 +57,7 @@ export async function run(ctx) {
         width,
         height,
         fit,
+        focus: options.focus ?? null,
         cwd,
         engine: engineOf({ options, config }),
         maxBytes: config?.limits?.maxImageBytes ?? null,

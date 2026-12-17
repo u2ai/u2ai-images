@@ -627,7 +627,7 @@ export async function rasterPlaceOnFrame({ bytes, width, height, engine = 'auto'
  * @ai.hint io
  */
 export async function rasterFitToFrame({
-    bytes, width, height, fit = 'cover', engine = 'auto',
+    bytes, width, height, fit = 'cover', engine = 'auto', focus = null,
 }) {
     const source = await decodeRgba(bytes, engine).catch(() => null);
     if (!source?.width || !source?.height) return null;
@@ -635,6 +635,24 @@ export async function rasterFitToFrame({
     const targetHeight = Math.max(1, Math.round(height));
     if (fit === 'fill') {
         const scaled = await rasterScale(source, targetWidth, targetHeight, engine);
+        return await encodeRgba(scaled, { format: 'png' }, engine);
+    }
+    if (fit === 'smart') {
+        // The content-aware cover: the box of the source with the aspect ratio of the frame,
+        // chosen by the attention analysis (and the focus box, when given), then scaled.
+        const { smartCropBox } = await import('@u2ai/shared/utils-smartcrop');
+        const box = smartCropBox(source, {
+            aspect: targetWidth / targetHeight,
+            ...(focus != null && focus !== '' ? { focus } : {}),
+        });
+        // The box may be a little smaller than the whole frame; scale the matching region to
+        // the exact size of the frame.
+        const cropWidth = Math.min(source.width, Math.max(1, Math.round(box.width)));
+        const cropHeight = Math.min(source.height, Math.max(1, Math.round(box.height)));
+        const left = Math.max(0, Math.min(source.width - cropWidth, Math.round(box.x)));
+        const top = Math.max(0, Math.min(source.height - cropHeight, Math.round(box.y)));
+        const cut = cutFrame(source, { left, top, width: cropWidth, height: cropHeight });
+        const scaled = await rasterScale(cut, targetWidth, targetHeight, engine);
         return await encodeRgba(scaled, { format: 'png' }, engine);
     }
     if (fit === 'contain') {
