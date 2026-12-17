@@ -1861,7 +1861,11 @@ export async function createClient({ config, env = process.env, signal = null, o
                 // The frame the answer has to end up in: the one the caller asked for, or the
                 // frame of the source when they named none.
                 const asked = size ? parseImageSize(String(size).trim()) : null;
-                const askedFrame = purpose === 'remove_background' ? sourceFrame : (asked ?? sourceFrame);
+                // Transparent edits are frequently cutouts even when the caller uses the
+                // generic edit purpose. Do not route them through destructive reframing.
+                const preserveTransparentFrame = purpose === 'remove_background'
+                    || (background === 'transparent' && !size);
+                const askedFrame = preserveTransparentFrame ? sourceFrame : (asked ?? sourceFrame);
                 const plan = planEdit({
                     model: usedModel,
                     size,
@@ -1877,7 +1881,7 @@ export async function createClient({ config, env = process.env, signal = null, o
                 // A cutout must see the complete source, not a tiny top-left fragment on a
                 // model-sized padded canvas. Cropping that generated canvas back cannot
                 // reliably recover the subject if the model resizes or recenters it.
-                if (!vector && purpose !== 'remove_background' && plan.pad && adapter?.padImageBytes) {
+                if (!vector && !preserveTransparentFrame && plan.pad && adapter?.padImageBytes) {
                     const padded = await adapter.padImageBytes({
                         bytes: Buffer.from(files[0].bytes),
                         targetWidth: plan.pad.width,
@@ -1998,7 +2002,7 @@ export async function createClient({ config, env = process.env, signal = null, o
                     mask: maskFile ? journal.hashBytes(maskFile.bytes) : null,
                     files: files.map((file) => journal.hashBytes(file?.bytes ?? Buffer.alloc(0))),
                 }) : null;
-                const editResult = ({ payloads, route, raw = null }, answeredModel) => ({
+                const editResult = ({ payloads, route, raw = null, warnings = [] }, answeredModel) => ({
                     images: payloads.map((payload) => {
                         const bytes = Buffer.from(payload, 'base64');
                         return { bytes, mime: sniffImage(bytes).mime };
@@ -2008,16 +2012,18 @@ export async function createClient({ config, env = process.env, signal = null, o
                     route,
                     raw,
                     padding,
+                    warnings,
                 });
                 const finishEdit = async (answer, answeredModel) => {
                     const cropped = padding /*&& paddingOutput === 'crop'*/
                         ? await cropPayloads(answer.payloads, padding, adapter)
                         : answer.payloads;
-                    if (purpose === 'remove_background' && sourceFrame?.width && sourceFrame?.height) {
+                    if (preserveTransparentFrame && sourceFrame?.width && sourceFrame?.height) {
                         for (const payload of cropped) {
                             const actual = readImageSizeSafe(Buffer.from(payload, 'base64'));
                             if (!actual?.width || !actual?.height || Math.abs((actual.width / actual.height) / (sourceFrame.width / sourceFrame.height) - 1) > 0.02) {
-                                throw new ApiError('The background-removal model returned a different aspect ratio; refusing to crop or pad the subject.', { code: 'INVALID_IMAGE_FRAME' });
+                                const warning = `The model returned ${actual?.width ?? '?'}x${actual?.height ?? '?'} instead of the source aspect ratio ${sourceFrame.width}x${sourceFrame.height}. The original model output was saved without resizing or cropping; inspect the subject and alignment before use.`;
+                                return editResult({ ...answer, payloads: cropped, warnings: [warning] }, answeredModel);
                             }
                         }
                     }

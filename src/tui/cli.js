@@ -127,6 +127,12 @@ export async function mainTui(argv = []) {
         process.stdout.write(`${item.line}\n`);
     }
     if (result.code !== 0) {
+        for (const item of result.errors ?? []) {
+            process.stderr.write(`${item.line}\n`);
+        }
+        if (!(result.errors?.length) && result.notice) {
+            process.stderr.write(`ai-image: ${result.notice}\n`);
+        }
         process.stderr.write(`ai-image: the worker exited with code ${result.code}\n`);
     }
     return result.code;

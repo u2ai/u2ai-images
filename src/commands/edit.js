@@ -184,6 +184,7 @@ export async function run(ctx) {
             attempts: attemptCount,
             signal: null,
         });
+        for (const warning of answer.warnings ?? []) renderer.line('warn', warning);
         const sink = createImageSink({ target: target.target, format, prefix: 'ai-image-edit' });
         const files = [];
         for (const [index, payload] of answer.payloads.entries()) {
@@ -195,7 +196,7 @@ export async function run(ctx) {
         if (!files.length) throw new Error('The model answered without a picture.');
 
         const alpha = [];
-        if (background === 'transparent') {
+        if (background === 'transparent' && !answer.warnings?.length) {
             for (const saved of files) {
                 const warning = alphaFormatWarning(saved.file);
                 if (warning) {

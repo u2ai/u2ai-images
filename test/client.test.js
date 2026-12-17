@@ -283,6 +283,32 @@ test('background removal never crops a small source from a padded model canvas',
     }
 });
 
+test('a transparent generic edit preserves a mismatched model frame and warns', async () => {
+    const source = await encodeRgba({ width: 264, height: 237, data: Buffer.alloc(264 * 237 * 4, 255) }, { format: 'png' });
+    const answer = await encodeRgba({ width: 264, height: 213, data: Buffer.alloc(264 * 213 * 4, 255) }, { format: 'png' });
+    const calls = [];
+    const raster = {
+        padImageBytes: async () => { calls.push('pad'); return null; },
+        removeImagePadding: async () => { calls.push('crop'); return null; },
+        placeOnFrame: async () => { calls.push('place'); return null; },
+    };
+    const host = await mockHost(() => ({ json: { data: [{ b64_json: answer.toString('base64') }] } }));
+    const client = await createClient({ config: configFor(host.baseURL), raster });
+    try {
+        const result = await client.images.edit({
+            model: 'google/gemini-nano-banana-3', purpose: 'edit', background: 'transparent',
+            prompt: 'remove background', files: [{ filename: 'board.png', mime: 'image/png', bytes: source }],
+        });
+        assert.match(result.warnings[0], /264x213.*264x237/);
+        assert.deepEqual(result.images[0].bytes, answer);
+        assert.deepEqual(calls, []);
+        assert.equal(host.requests.length, 1);
+    } finally {
+        client.close();
+        await host.close();
+    }
+});
+
 test('the plan of an edit: a legal frame goes as it is', () => {
     const plan = planEdit({ model: GPT, size: '1024x1024', sourceFrame: { width: 1024, height: 1024 } });
     assert.equal(plan.mode, 'direct');
