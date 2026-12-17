@@ -51,7 +51,7 @@ import {
     paddedSizeToMinPixels,
     sameAspectImageSize,
 } from '../image/sizing.js';
-import { imageModelProfile } from '../model/profiles.js';
+import { imageModelProfile, NANO_BANANA } from '../model/profiles.js';
 import { textModelProfile, snapEffort } from '../legacy/text.js';
 import { resolvePurposeModel } from '../model/purpose.js';
 import { fallbackChain, isModelLimited, isModelUnknown, isRouteUnsupported } from './fallback.js';
@@ -421,6 +421,11 @@ export function planEdit({ model = null, size = null, resolution = null, sourceF
     const wantsFloor = padToMin === 'always' || (padToMin !== 'never' && profile.padToMinPixels);
     const token = size ? String(size).trim() : (sourceFrame ? `${sourceFrame.width}x${sourceFrame.height}` : null);
     const base = alignmentPlan({ model, size: token, resolution });
+    // Nano Banana accepts an image reference independently of its output shape. Never
+    // pre-pad that reference, including when global grid/floor overrides are enabled.
+    if (NANO_BANANA.test(String(model ?? ''))) {
+        return { ...base, mode: 'direct', pad: null };
+    }
 
     if (base.requested) {
         // The canvas has to hold the frame of the request, the grid of the model and the floor

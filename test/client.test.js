@@ -331,6 +331,14 @@ test('the plan of an edit: a source below the floor of the model is padded up to
     assert.ok(plan.pad.width >= 100 && plan.pad.height >= 100);
 });
 
+test('Nano Banana never pre-pads the source, including with grid and floor overrides', () => {
+    for (const size of [null, '264x237', '1024x1024']) {
+        const plan = planEdit({ model: 'google/gemini-nano-banana-3', size, sourceFrame: { width: 264, height: 237 }, div16: 'always', padToMin: 'always' });
+        assert.equal(plan.pad, null);
+        assert.equal(plan.mode, 'direct');
+    }
+});
+
 /* TODO! Needs to fix it
 test('the plan of an edit: the padding keeps the content and the answer is cropped back', async () => {
     const calls = [];
