@@ -322,6 +322,22 @@ test('background trim removes transparent bottom padding without changing the so
     assert.deepEqual(await readFile(path.join(dir, 'board.png')), source);
 });
 
+test('failed background and alpha commands do not overwrite an existing asset', async () => {
+    const dir = await tempDir();
+    const source = await solidPng(20, 20);
+    await writeFile(path.join(dir, 'source.png'), source);
+    for (const run of [runBackground, runAlpha]) {
+        await writeFile(path.join(dir, 'asset.png'), 'existing asset');
+        const { renderer } = fakeRenderer();
+        await assert.rejects(run({
+            options: options({ positionals: ['source.png'], out: 'asset.png', alphaMode: 'off' }),
+            renderer, config: cloneDefaults(), cwd: dir,
+        }), /not replaced/);
+        assert.equal(await readFile(path.join(dir, 'asset.png'), 'utf8'), 'existing asset');
+        assert.deepEqual(await readFile(path.join(dir, 'source.png')), source);
+    }
+});
+
 test('a generation dry run does not require or attempt to load a measurer', async () => {
     const dir = await tempDir();
     const { renderer, json } = fakeRenderer();

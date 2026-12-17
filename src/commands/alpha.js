@@ -9,7 +9,7 @@
  */
 
 import path from 'node:path';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { alphaFormatWarning, applyGeneratedAlphaMask } from '../image/alpha.js';
 import {
     createCommandClient,
@@ -58,14 +58,16 @@ export async function run(ctx) {
     if (warning) throw usageError(warning);
 
     await mkdir(path.dirname(output), { recursive: true });
-    await copyFile(path.resolve(cwd, input), output);
-
-    const client = await createCommandClient({ config, env, renderer, options, cwd });
+    const tempDir = await mkdtemp(path.join(path.dirname(output), '.ai-alpha-'));
+    const staged = path.join(tempDir, 'result.png');
+    let client = null;
     try {
+        await copyFile(path.resolve(cwd, input), staged);
+        client = await createCommandClient({ config, env, renderer, options, cwd });
         const result = await applyGeneratedAlphaMask({
             client,
             config,
-            file: output,
+            file: staged,
             signal: null,
             model: options.imageModel ?? null,
             alphaMode: mode,
@@ -74,8 +76,9 @@ export async function run(ctx) {
             resolution: options.resolution ?? config?.image?.resolution ?? null,
         });
         if (!result.changed && result.reason !== 'already') {
-            renderer.line('warn', `The alpha channel was not built: ${result.reason}.`);
+            throw new Error(`The alpha channel was not built: ${result.reason}${result.error?.message ? `: ${result.error.message}` : ''}. The output was not replaced.`);
         }
+        await rename(staged, output);
         return reportResult({ options, renderer }, {
             command: 'alpha',
             mode,
@@ -89,6 +92,7 @@ export async function run(ctx) {
                 : `the alpha channel was not built: ${result.reason}`,
         });
     } finally {
-        client.close();
+        client?.close();
+        await rm(tempDir, { recursive: true, force: true });
     }
 }

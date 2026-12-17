@@ -9,7 +9,7 @@
  */
 
 import path from 'node:path';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { alphaFormatWarning, applyGeneratedAlphaMask } from '../image/alpha.js';
 import { trimPicture } from '../image/tools.js';
 import {
@@ -61,14 +61,16 @@ export async function run(ctx) {
     if (warning) throw usageError(warning);
 
     await mkdir(path.dirname(output), { recursive: true });
-    await copyFile(path.resolve(cwd, input), output);
-
-    const client = await createCommandClient({ config, env, renderer, options, cwd });
+    const tempDir = await mkdtemp(path.join(path.dirname(output), '.ai-background-'));
+    const staged = path.join(tempDir, 'result.png');
+    let client = null;
     try {
+        await copyFile(path.resolve(cwd, input), staged);
+        client = await createCommandClient({ config, env, renderer, options, cwd });
         const result = await applyGeneratedAlphaMask({
             client,
             config,
-            file: output,
+            file: staged,
             signal: null,
             model: options.imageModel ?? null,
             alphaMode: mode,
@@ -77,15 +79,16 @@ export async function run(ctx) {
             resolution: options.resolution ?? config?.image?.resolution ?? null,
         });
         if (!result.changed && result.reason !== 'already') {
-            renderer.line('warn', `The background was not removed: ${result.reason}.`);
+            throw new Error(`The background was not removed: ${result.reason}${result.error?.message ? `: ${result.error.message}` : ''}. The output was not replaced.`);
         }
         let trimmed = null;
         if (options.trim === true && (result.changed || result.reason === 'already')) {
             trimmed = await trimPicture({
-                input: output, output, transparentOnly: true, cwd,
+                input: staged, output: staged, transparentOnly: true, cwd,
                 engine: config?.image?.rasterEngine ?? 'auto',
             });
         }
+        await rename(staged, output);
         return reportResult({ options, renderer }, {
             command: 'background',
             mode,
@@ -100,6 +103,7 @@ export async function run(ctx) {
                 : `the background was not removed: ${result.reason}`,
         });
     } finally {
-        client.close();
+        client?.close();
+        await rm(tempDir, { recursive: true, force: true });
     }
 }
