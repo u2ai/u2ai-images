@@ -263,6 +263,26 @@ test('Seedream 5.5 edit carries an explicitly requested transparent background f
     }
 });
 
+test('background removal never crops a small source from a padded model canvas', async () => {
+    const answer = await encodeRgba({ width: 134, height: 160, data: Buffer.alloc(134 * 160 * 4, 255) }, { format: 'png' });
+    const source = await encodeRgba({ width: 67, height: 80, data: Buffer.alloc(67 * 80 * 4, 255) }, { format: 'png' });
+    const calls = [];
+    const raster = {
+        padImageBytes: async () => { calls.push('pad'); throw new Error('unexpected pad'); },
+        removeImagePadding: async () => { calls.push('crop'); throw new Error('unexpected crop'); },
+        placeOnFrame: async ({ bytes, width, height }) => { calls.push({ width, height }); return bytes; },
+    };
+    const host = await mockHost(() => ({ json: { data: [{ b64_json: answer.toString('base64') }] } }));
+    const client = await createClient({ config: configFor(host.baseURL), raster });
+    try {
+        await client.images.edit({ model: GPT, purpose: 'remove_background', prompt: 'isolate', size: '1024x1024', files: [{ filename: 'piece.png', mime: 'image/png', bytes: source }] });
+        assert.deepEqual(calls, [{ width: 67, height: 80 }]);
+    } finally {
+        client.close();
+        await host.close();
+    }
+});
+
 test('the plan of an edit: a legal frame goes as it is', () => {
     const plan = planEdit({ model: GPT, size: '1024x1024', sourceFrame: { width: 1024, height: 1024 } });
     assert.equal(plan.mode, 'direct');

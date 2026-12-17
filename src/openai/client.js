@@ -1861,7 +1861,7 @@ export async function createClient({ config, env = process.env, signal = null, o
                 // The frame the answer has to end up in: the one the caller asked for, or the
                 // frame of the source when they named none.
                 const asked = size ? parseImageSize(String(size).trim()) : null;
-                const askedFrame = asked ?? sourceFrame;
+                const askedFrame = purpose === 'remove_background' ? sourceFrame : (asked ?? sourceFrame);
                 const plan = planEdit({
                     model: usedModel,
                     size,
@@ -1874,7 +1874,10 @@ export async function createClient({ config, env = process.env, signal = null, o
                 let padding = null;
                 let frame = plan.frame;
 
-                if (!vector && plan.pad && adapter?.padImageBytes) {
+                // A cutout must see the complete source, not a tiny top-left fragment on a
+                // model-sized padded canvas. Cropping that generated canvas back cannot
+                // reliably recover the subject if the model resizes or recenters it.
+                if (!vector && purpose !== 'remove_background' && plan.pad && adapter?.padImageBytes) {
                     const padded = await adapter.padImageBytes({
                         bytes: Buffer.from(files[0].bytes),
                         targetWidth: plan.pad.width,
