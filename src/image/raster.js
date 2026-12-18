@@ -141,11 +141,11 @@ export function fitBox(sourceWidth, sourceHeight, cellWidth, cellHeight) {
         return { x: 0, y: 0, width: Math.max(1, cellWidth), height: Math.max(1, cellHeight), scale: 1 };
     }
     const scale = Math.min(cellWidth / sourceWidth, cellHeight / sourceHeight);
-    const width = Math.max(1, Math.round(sourceWidth * scale));
-    const height = Math.max(1, Math.round(sourceHeight * scale));
+    const width = Math.max(1, Math.ceil(sourceWidth * scale));
+    const height = Math.max(1, Math.ceil(sourceHeight * scale));
     return {
-        x: Math.round((cellWidth - width) / 2),
-        y: Math.round((cellHeight - height) / 2),
+        x: Math.floor((cellWidth - width) / 2),
+        y: Math.floor((cellHeight - height) / 2),
         width,
         height,
         scale,
@@ -507,13 +507,13 @@ export async function rasterCrop({
     const bytes = await readFile(toAbs(cwd, input));
     signal?.throwIfAborted();
     const source = await decodeRgba(bytes, engine);
-    const left = Math.min(Math.max(0, Math.round(x)), Math.max(0, source.width - 1));
-    const top = Math.min(Math.max(0, Math.round(y)), Math.max(0, source.height - 1));
+    const left = Math.min(Math.max(0, Math.floor(x)), Math.max(0, source.width - 1));
+    const top = Math.min(Math.max(0, Math.floor(y)), Math.max(0, source.height - 1));
     const box = {
         left,
         top,
-        width: Math.max(1, Math.min(Math.round(width ?? source.width - left), source.width - left)),
-        height: Math.max(1, Math.min(Math.round(height ?? source.height - top), source.height - top)),
+        width: Math.max(1, Math.min(Math.ceil(width ?? source.width - left), source.width - left)),
+        height: Math.max(1, Math.min(Math.ceil(height ?? source.height - top), source.height - top)),
     };
     const cut = cutFrame(source, box);
     const png = await encodeRgba(cut, { format: 'png' }, engine);
@@ -548,10 +548,10 @@ export async function rasterPatch({
     let frame = await decodeRgba(await readFile(toAbs(cwd, patch)), engine);
     signal?.throwIfAborted();
     const box = {
-        x: Math.max(0, Math.round(x)),
-        y: Math.max(0, Math.round(y)),
-        width: Math.max(1, Math.round(width ?? frame.width)),
-        height: Math.max(1, Math.round(height ?? frame.height)),
+        x: Math.max(0, Math.floor(x)),
+        y: Math.max(0, Math.floor(y)),
+        width: Math.max(1, Math.ceil(width ?? frame.width)),
+        height: Math.max(1, Math.ceil(height ?? frame.height)),
     };
     // A patch wider or taller than the frame cannot be placed honestly; refusing is better than
     // silently clipping the repair into a corner.
@@ -599,14 +599,14 @@ export async function rasterPatch({
 export async function rasterPlaceOnFrame({ bytes, width, height, engine = 'auto' }) {
     const source = await decodeRgba(bytes, engine).catch(() => null);
     if (!source?.width || !source?.height) return null;
-    const targetWidth = Math.max(1, Math.round(width));
-    const targetHeight = Math.max(1, Math.round(height));
+    const targetWidth = Math.max(1, Math.ceil(width));
+    const targetHeight = Math.max(1, Math.ceil(height));
     if (source.width === targetWidth && source.height === targetHeight) return bytes;
     // The scale of the width: the subject keeps its place, so the width of the source is the
     // law. A picture wider than the source is scaled down to that width.
     const scale = targetWidth / source.width;
     const scaledWidth = targetWidth;
-    const scaledHeight = Math.max(1, Math.round(source.height * scale));
+    const scaledHeight = Math.max(1, Math.ceil(source.height * scale));
     const scaled = await rasterScale(source, scaledWidth, scaledHeight, engine);
     // The frame of the source, and the answer at the top of it: what is left below is empty.
     const sheet = { width: targetWidth, height: targetHeight, data: Buffer.alloc(targetWidth * targetHeight * 4) };
@@ -631,8 +631,8 @@ export async function rasterFitToFrame({
 }) {
     const source = await decodeRgba(bytes, engine).catch(() => null);
     if (!source?.width || !source?.height) return null;
-    const targetWidth = Math.max(1, Math.round(width));
-    const targetHeight = Math.max(1, Math.round(height));
+    const targetWidth = Math.max(1, Math.ceil(width));
+    const targetHeight = Math.max(1, Math.ceil(height));
     if (fit === 'fill') {
         const scaled = await rasterScale(source, targetWidth, targetHeight, engine);
         return await encodeRgba(scaled, { format: 'png' }, engine);
@@ -647,10 +647,10 @@ export async function rasterFitToFrame({
         });
         // The box may be a little smaller than the whole frame; scale the matching region to
         // the exact size of the frame.
-        const cropWidth = Math.min(source.width, Math.max(1, Math.round(box.width)));
-        const cropHeight = Math.min(source.height, Math.max(1, Math.round(box.height)));
-        const left = Math.max(0, Math.min(source.width - cropWidth, Math.round(box.x)));
-        const top = Math.max(0, Math.min(source.height - cropHeight, Math.round(box.y)));
+        const cropWidth = Math.min(source.width, Math.max(1, Math.ceil(box.width)));
+        const cropHeight = Math.min(source.height, Math.max(1, Math.ceil(box.height)));
+        const left = Math.max(0, Math.min(source.width - cropWidth, Math.floor(box.x)));
+        const top = Math.max(0, Math.min(source.height - cropHeight, Math.floor(box.y)));
         const cut = cutFrame(source, { left, top, width: cropWidth, height: cropHeight });
         const scaled = await rasterScale(cut, targetWidth, targetHeight, engine);
         return await encodeRgba(scaled, { format: 'png' }, engine);
@@ -664,11 +664,11 @@ export async function rasterFitToFrame({
     }
     // Cover: scale until the frame is full, then cut the overflow in the middle.
     const scale = Math.max(targetWidth / source.width, targetHeight / source.height);
-    const scaledWidth = Math.max(targetWidth, Math.round(source.width * scale));
-    const scaledHeight = Math.max(targetHeight, Math.round(source.height * scale));
+    const scaledWidth = Math.max(targetWidth, Math.ceil(source.width * scale));
+    const scaledHeight = Math.max(targetHeight, Math.ceil(source.height * scale));
     const scaled = await rasterScale(source, scaledWidth, scaledHeight, engine);
-    const offsetX = Math.round((scaledWidth - targetWidth) / 2);
-    const offsetY = Math.round((scaledHeight - targetHeight) / 2);
+    const offsetX = Math.floor((scaledWidth - targetWidth) / 2);
+    const offsetY = Math.floor((scaledHeight - targetHeight) / 2);
     return await encodeRgba(cutFrame(scaled, {
         left: offsetX,
         top: offsetY,
@@ -826,8 +826,8 @@ export async function rasterTrimTransparentBytes({ bytes, engine = 'auto', thres
  * @ai.hint io
  */
 export async function rasterAlignToFrame({ bytes, width, height, engine = 'auto', tolerance = 0.02 } = {}) {
-    const targetWidth = Math.max(1, Math.round(width));
-    const targetHeight = Math.max(1, Math.round(height));
+    const targetWidth = Math.max(1, Math.ceil(width));
+    const targetHeight = Math.max(1, Math.ceil(height));
     const trimmed = await rasterTrimTransparentBytes({ bytes, engine });
     const source = trimmed ?? bytes;
     const frame = await decodeRgba(source, engine).catch(() => null);
@@ -855,15 +855,15 @@ export async function rasterSplit({
 }) {
     const info = await rasterInfo(input, { cwd, engine });
     if (!info.width || !info.height) throw new Error(`Cannot read the frame of: ${input}`);
-    const tileWidth = Math.floor(info.width / cols);
-    const tileHeight = Math.floor(info.height / rows);
     const tiles = [];
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
-            const x = col * tileWidth;
-            const y = row * tileHeight;
-            const width = col === cols - 1 ? info.width - x : tileWidth;
-            const height = row === rows - 1 ? info.height - y : tileHeight;
+            const x = Math.floor((info.width * col) / cols);
+            const y = Math.floor((info.height * row) / rows);
+            const right = Math.ceil((info.width * (col + 1)) / cols);
+            const bottom = Math.ceil((info.height * (row + 1)) / rows);
+            const width = right - x;
+            const height = bottom - y;
             const rel = `${String(outputDir).split(path.sep).join('/')}/${baseName}_r${row + 1}c${col + 1}.png`;
             const cut = await rasterCrop({
                 input, output: rel, x, y, width, height, cwd, signal, engine,
@@ -896,8 +896,8 @@ export function frameFor({ frame = '', sources = [], maxSide = DEFAULT_MAX_SIDE 
      * @ai.hint pure
      */
     const fitRatio = (ratio) => (ratio >= 1
-        ? { width: cap, height: Math.max(1, Math.round(cap / ratio)) }
-        : { width: Math.max(1, Math.round(cap * ratio)), height: cap });
+        ? { width: cap, height: Math.max(1, Math.ceil(cap / ratio)) }
+        : { width: Math.max(1, Math.ceil(cap * ratio)), height: cap });
     const text = String(frame ?? '').trim();
     const literal = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(text);
     if (literal) {
@@ -915,8 +915,8 @@ export function frameFor({ frame = '', sources = [], maxSide = DEFAULT_MAX_SIDE 
     const long = Math.max(largest.width, largest.height);
     if (long <= cap) return { width: largest.width, height: largest.height };
     return {
-        width: Math.max(1, Math.round(largest.width * cap / long)),
-        height: Math.max(1, Math.round(largest.height * cap / long)),
+        width: Math.max(1, Math.ceil(largest.width * cap / long)),
+        height: Math.max(1, Math.ceil(largest.height * cap / long)),
     };
 }
 
@@ -1234,10 +1234,10 @@ export async function rasterRemoveImagePadding({
     if (!frame?.width || !frame?.height) return bytes;
     if (originalWidth > frame.width || originalHeight > frame.height) return bytes;
     const cropWidth = normalized && width
-        ? Math.round(frame.width * originalWidth / width)
+        ? Math.ceil(frame.width * originalWidth / width)
         : originalWidth;
     const cropHeight = normalized && height
-        ? Math.round(frame.height * originalHeight / height)
+        ? Math.ceil(frame.height * originalHeight / height)
         : originalHeight;
     if (!cropWidth || !cropHeight || cropWidth > frame.width || cropHeight > frame.height) return bytes;
     return await encodeRgba(cutFrame(frame, {

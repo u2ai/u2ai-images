@@ -104,7 +104,7 @@ export async function magickIdentify({ exe, input, cwd = process.cwd(), signal =
  */
 export async function magickCrop({ exe, input, output, x, y, width, height, cwd = process.cwd(), signal = null }) {
     const outPath = path.isAbsolute(output) ? output : path.join(cwd, output);
-    await magickRun(exe, [input, '-crop', `${width}x${height}+${x}+${y}`, '+repage', outPath], { cwd, signal });
+    await magickRun(exe, [input, '-crop', `${Math.ceil(width)}x${Math.ceil(height)}+${Math.floor(x)}+${Math.floor(y)}`, '+repage', outPath], { cwd, signal });
     const info = await stat(outPath).catch(() => null);
     return { rel: output, bytes: info?.size ?? 0 };
 }
@@ -122,15 +122,15 @@ export async function magickSplit({
 }) {
     const identify = await magickIdentify({ exe, input, cwd, signal });
     if (!identify.width || !identify.height) throw new Error(`Cannot read the frame of: ${input}`);
-    const tileWidth = Math.floor(identify.width / cols);
-    const tileHeight = Math.floor(identify.height / rows);
     const tiles = [];
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
-            const x = col * tileWidth;
-            const y = row * tileHeight;
-            const width = col === cols - 1 ? identify.width - x : tileWidth;
-            const height = row === rows - 1 ? identify.height - y : tileHeight;
+            const x = Math.floor((identify.width * col) / cols);
+            const y = Math.floor((identify.height * row) / rows);
+            const right = Math.ceil((identify.width * (col + 1)) / cols);
+            const bottom = Math.ceil((identify.height * (row + 1)) / rows);
+            const width = right - x;
+            const height = bottom - y;
             const rel = `${outputDir}/${baseName}_r${row + 1}c${col + 1}.png`;
             await magickRun(exe, [input, '-crop', `${width}x${height}+${x}+${y}`, '+repage', rel], { cwd, signal });
             const info = await stat(path.join(cwd, rel)).catch(() => null);
@@ -248,8 +248,8 @@ export async function magickRemoveImagePadding({
             || !info.width || !info.height || originalWidth > width || originalHeight > height) {
             return bytes;
         }
-        const cropWidth = normalized ? Math.round(info.width * originalWidth / width) : originalWidth;
-        const cropHeight = normalized ? Math.round(info.height * originalHeight / height) : originalHeight;
+        const cropWidth = normalized ? Math.ceil(info.width * originalWidth / width) : originalWidth;
+        const cropHeight = normalized ? Math.ceil(info.height * originalHeight / height) : originalHeight;
         if (!cropWidth || !cropHeight || cropWidth > info.width || cropHeight > info.height) return bytes;
         const output = path.join(dir, `unpadded.${(info.format || 'png').toLowerCase()}`);
         await magickRun(exe, [input, '-crop', `${cropWidth}x${cropHeight}+0+0`, '+repage', output], { cwd: dir, signal });

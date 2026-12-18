@@ -71,8 +71,8 @@ export async function svgToPng(bytes, { width = null, height = null } = {}) {
         };
         try {
             const base = render({});
-            if (width && !height) return render({ fitTo: { mode: 'width', value: Math.max(1, Math.round(width)) } });
-            if (height && !width) return render({ fitTo: { mode: 'height', value: Math.max(1, Math.round(height)) } });
+            if (width && !height) return render({ fitTo: { mode: 'width', value: Math.max(1, Math.ceil(width)) } });
+            if (height && !width) return render({ fitTo: { mode: 'height', value: Math.max(1, Math.ceil(height)) } });
             if (!width || !height) return base;
             const scale = Math.min(width / base.width, height / base.height);
             if (scale >= 1) return base;

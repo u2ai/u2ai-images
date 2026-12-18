@@ -86,8 +86,8 @@ export async function cutPadding({ file, padding, cwd = process.cwd(), config = 
     const abs = path.resolve(cwd, file);
     const info = await rasterInfo(abs, { cwd, engine: config?.image?.rasterEngine ?? 'auto' }).catch(() => null);
     if (!info?.width || !info?.height) return { file, cut: false, reason: 'unreadable' };
-    const width = Math.max(1, Math.round(info.width - padding.width));
-    const height = Math.max(1, Math.round(info.height - padding.height));
+    const width = Math.max(1, Math.ceil(info.width - padding.width));
+    const height = Math.max(1, Math.ceil(info.height - padding.height));
     if (width >= info.width && height >= info.height) {
         return { file, cut: false, reason: 'no-padding' };
     }

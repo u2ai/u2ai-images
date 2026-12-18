@@ -277,10 +277,10 @@ export async function resizePicture({
         throw new Error('Give the width, the height, the longest side or the factor of the new size.');
     }
     const before = await rasterInfo(toAbs(cwd, input), { cwd, engine });
-    let targetWidth = width ? Math.round(width) : before.width;
-    let targetHeight = height ? Math.round(height) : before.height;
-    if (width && !height) targetHeight = Math.max(1, Math.round(before.height * targetWidth / before.width));
-    if (height && !width) targetWidth = Math.max(1, Math.round(before.width * targetHeight / before.height));
+    let targetWidth = width ? Math.ceil(width) : before.width;
+    let targetHeight = height ? Math.ceil(height) : before.height;
+    if (width && !height) targetHeight = Math.max(1, Math.ceil(before.height * targetWidth / before.width));
+    if (height && !width) targetWidth = Math.max(1, Math.ceil(before.width * targetHeight / before.height));
     const frame = await decodeRgba(await readFile(toAbs(cwd, input)), engine);
     const scaled = targetWidth !== frame.width || targetHeight !== frame.height
         ? await rasterScale(frame, targetWidth, targetHeight, engine)

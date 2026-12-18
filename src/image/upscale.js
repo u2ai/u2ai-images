@@ -29,10 +29,10 @@ export async function upscaleImage({
     const info = await rasterInfo(input, { cwd, engine });
     signal?.throwIfAborted();
     const scale = Math.max(1, Number(factor) || 1);
-    let targetWidth = width ? Math.round(width) : Math.max(1, Math.round(info.width * scale));
-    let targetHeight = height ? Math.round(height) : Math.max(1, Math.round(info.height * scale));
-    if (width && !height) targetHeight = Math.max(1, Math.round(info.height * targetWidth / info.width));
-    if (height && !width) targetWidth = Math.max(1, Math.round(info.width * targetHeight / info.height));
+    let targetWidth = width ? Math.ceil(width) : Math.max(1, Math.ceil(info.width * scale));
+    let targetHeight = height ? Math.ceil(height) : Math.max(1, Math.ceil(info.height * scale));
+    if (width && !height) targetHeight = Math.max(1, Math.ceil(info.height * targetWidth / info.width));
+    if (height && !width) targetWidth = Math.max(1, Math.ceil(info.width * targetHeight / info.height));
     const frame = await decodeRgba(await readFile(path.isAbsolute(input) ? input : path.join(cwd, input)), engine);
     const scaled = targetWidth !== frame.width || targetHeight !== frame.height
         ? await rasterScale(frame, targetWidth, targetHeight, engine)

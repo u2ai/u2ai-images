@@ -157,8 +157,8 @@ export async function canvasMetadata(bytes) {
 export async function canvasDraw(drawing = {}) {
     const canvas = await canvasLib();
     if (!canvas) return null;
-    const width = Math.max(1, Math.round(Number(drawing.width) || 1));
-    const height = Math.max(1, Math.round(Number(drawing.height) || 1));
+    const width = Math.max(1, Math.ceil(Number(drawing.width) || 1));
+    const height = Math.max(1, Math.ceil(Number(drawing.height) || 1));
     const surface = canvas.createCanvas(width, height);
     const ctx = surface.getContext('2d');
 

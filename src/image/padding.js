@@ -41,8 +41,8 @@ export async function padImage({
     const frame = await decodeRgba(bytes, engine);
     signal?.throwIfAborted();
     const info = await rasterInfo(input, { cwd, engine });
-    const targetWidth = Math.max(info.width, Math.round(width ?? info.width));
-    const targetHeight = Math.max(info.height, Math.round(height ?? info.height));
+    const targetWidth = Math.max(info.width, Math.ceil(width ?? info.width));
+    const targetHeight = Math.max(info.height, Math.ceil(height ?? info.height));
     const fill = parsePadColor(color);
     const sheet = {
         width: targetWidth,

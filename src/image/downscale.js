@@ -28,12 +28,12 @@ export async function downscaleImage({
 }) {
     const info = await rasterInfo(input, { cwd, engine });
     signal?.throwIfAborted();
-    let targetWidth = width ? Math.round(width) : info.width;
-    let targetHeight = height ? Math.round(height) : info.height;
+    let targetWidth = width ? Math.ceil(width) : info.width;
+    let targetHeight = height ? Math.ceil(height) : info.height;
     if (maxSide) {
-        const scale = Math.min(1, Math.round(maxSide) / Math.max(info.width, info.height));
-        targetWidth = Math.max(1, Math.round(info.width * scale));
-        targetHeight = Math.max(1, Math.round(info.height * scale));
+        const scale = Math.min(1, Math.ceil(maxSide) / Math.max(info.width, info.height));
+        targetWidth = Math.max(1, Math.ceil(info.width * scale));
+        targetHeight = Math.max(1, Math.ceil(info.height * scale));
     }
     const frame = await decodeRgba(await readFile(path.isAbsolute(input) ? input : path.join(cwd, input)), engine);
     const scaled = targetWidth !== frame.width || targetHeight !== frame.height

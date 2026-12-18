@@ -120,6 +120,17 @@ test('an opaque picture is opaque and an empty one is not', async () => {
     assert.ok((await rasterAlphaShare({ input: solid })) < 0.001);
 });
 
+test('a fractional crop rounds x/y down and width/height up', async () => {
+    const dir = await tempDir();
+    const input = path.join(dir, 'a.png');
+    await writeFile(input, await solidPng(100, 80));
+    const cut = await rasterCrop({
+        input, output: path.join(dir, 'cut.png'), x: 10.7, y: 20.2, width: 30.1, height: 40.9, cwd: dir,
+    });
+    assert.equal(cut.width, 31);
+    assert.equal(cut.height, 41);
+});
+
 test('the crop cuts the rectangle out', async () => {
     const dir = await tempDir();
     const input = path.join(dir, 'a.png');

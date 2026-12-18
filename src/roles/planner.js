@@ -97,7 +97,8 @@ export function normalizeStrategy(raw, config = null) {
      * @returns {number|null}
      * @ai.hint pure
      */
-    const number = (value) => (Number.isFinite(value) ? Math.round(value) : null);
+    const floor = (value) => (Number.isFinite(value) ? Math.floor(value) : null);
+    const ceil = (value) => (Number.isFinite(value) ? Math.ceil(value) : null);
     return {
         purpose: PURPOSE_NAMES.includes(purpose) ? purpose : base.purpose,
         size: size ?? base.size,
@@ -111,17 +112,17 @@ export function normalizeStrategy(raw, config = null) {
             : base.alphaMode,
         crop: raw.crop && typeof raw.crop === 'object'
             ? {
-                x: number(raw.crop.x),
-                y: number(raw.crop.y),
-                width: number(raw.crop.width),
-                height: number(raw.crop.height),
+                x: floor(raw.crop.x),
+                y: floor(raw.crop.y),
+                width: ceil(raw.crop.width),
+                height: ceil(raw.crop.height),
                 trim: raw.crop.trim === true,
             }
             : null,
         pad: raw.pad && typeof raw.pad === 'object'
             ? {
-                width: number(raw.pad.width),
-                height: number(raw.pad.height),
+                width: ceil(raw.pad.width),
+                height: ceil(raw.pad.height),
                 color: typeof raw.pad.color === 'string' && raw.pad.color.trim()
                     ? raw.pad.color.trim()
                     : null,
