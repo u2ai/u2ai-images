@@ -229,6 +229,7 @@ export const IMAGE_MODEL_PROFILES = Object.freeze([
         maxRatio: 8,
         div16Padding: false,
         resolutionTiers: true,
+        padToMinPixels: false,
         resolutions: NANO_BANANA_RESOLUTIONS,
         aspectRatios: NANO_BANANA_RATIOS,
         //ratioFrame: true,

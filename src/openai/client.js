@@ -424,7 +424,7 @@ export function planEdit({ model = null, size = null, resolution = null, sourceF
     // Nano Banana accepts an image reference independently of its output shape. Never
     // pre-pad that reference, including when global grid/floor overrides are enabled.
     if (NANO_BANANA.test(String(model ?? ''))) {
-        return { ...base, mode: 'direct', pad: null };
+        return { ...base, mode: 'direct', pad: null, frame: size };
     }
 
     if (base.requested) {
