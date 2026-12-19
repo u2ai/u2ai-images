@@ -1293,3 +1293,87 @@ multipart-правка с файлом `mask` — 200 и PNG.
 - [x] Проверка: `npm test` — 480 тестов, 479 проходят, 1 пропущен, 0 падений; вендоринг
       синхронизирован
 
+
+### Редирект модели при векторизации и неудачной операции
+
+> **Повод:** Nano Banana 3 (`google/gemini-nano-banana-3`) — картинка-модель, а не
+> документ-модель: на векторизации она отвечает не SVG или пустым ответом; а при обрыве
+> сети или 500 от хоста запрос падал, хотя та же работа по силам Sunburst.
+
+- [x] `src/model/redirect.js` — карта редиректов `MODEL_REDIRECTS` (по умолчанию
+      `gemini-nano-banana-3` → `openai/gpt-image-2.6-sunburst`), `redirectTarget`,
+      `redirectChain`; конфиг `redirect.models` перекрывает встроенную карту, ключи и
+      цели — с префиксом вендора или без; `redirect.enabled: false` отключает всё.
+- [x] `src/model/vector.js` — `canDrawDocument` (семейство известно и `profile.vector`
+      — нельзя рисовать документ; незнакомая модель доверяется), `vectorModelFor` больше
+      не уважает пин-нерисующий документ, `vectorModelForRequest` (редирект запрошенной
+      модели), `vectorModelChain` (модель запроса → её редирект → модель дома).
+- [x] `src/openai/fallback.js` — `isOperationFailure`: сеть, 5xx, 429, `INVALID_RESPONSE`
+      — ошибка операции, которую переживёт другая модель; 400/422/402/401 — нет.
+- [x] `src/openai/client.js` — цепочка модели включает редирект (`redirectChain`);
+      `edit`/`generate` на `isOperationFailure` идут к следующей модели цепочки и
+      объявляют `model.fallback`; векторный запрос с нерисующей моделью редиректится
+      до вызова; на векторе Nano Banana не спрашивается, сразу Sunburst.
+- [x] `src/roles/vectorizer.js` — `vectorizeAsset` идёт по `vectorModelChain`: битый
+      документ (не SVG, не открывается, заливает прозрачные места) или сетевая ошибка
+      — спрашивается следующая модель; цель переписывается только после `checkDocument`
+      и `checkFidelity`; прежний файл остаётся при полном провале; заметки о редиректе.
+- [x] `src/image/vectorize.js`, `src/commands/vectorize.js`, `src/commands/generate.js`,
+      `src/stages/vectorize.js`, `src/agent/tools.js`, `src/roles/processor.js` —
+      `vectorModelForRequest`; план и отчёт показывают реальную модель.
+- [x] `src/config/defaults.js`, `src/config/validate.js` — секция `redirect { enabled,
+      models }`, валидация по-русски; `src/index.js` — экспорт редиректа и вектора.
+- [x] `src/openai/http.js` (`@u2ai/shared`) — `fail()` гасит запрос без error и
+      `req.on('error')` вместо `once`: `req.destroy(error)` из обработчика ошибки
+      переизлучал `error` без слушателя и ронял процесс на любом обрыве сокета.
+      Тест `a socket that dies mid-request is an error of the promise, not a crash`.
+- [x] `test/redirect.test.js` — 13 тестов: карта, валидация, `isOperationFailure`,
+      векторный редирект (реальный запрос хоста получает Sunburst с `svg`),
+      обрыв сети → редирект, 500 → редирект, 400 не редиректится, выключатель,
+      битый документ → следующая модель, сеть → следующая, полный провал сохраняет
+      старый файл, заметка о редиректе.
+- [x] README (EN), planned.md (RU).
+- [x] Проверка: `u2ai-images npm test` — 532 теста, 531 проходит, 0 падений;
+      `u2ai-shared npm test` — 0 падений.
+### Редирект модели при векторизации и неудачной операции
+
+> **Повод:** Nano Banana 3 (`google/gemini-nano-banana-3`) — картинка-модель, а не
+> документ-модель: на векторизации она отвечает не SVG или пустым ответом; а при обрыве
+> сети или 500 от хоста запрос падал, хотя та же работа по силам Sunburst.
+
+- [x] `src/model/redirect.js` — карта редиректов `MODEL_REDIRECTS` (по умолчанию
+      `gemini-nano-banana-3` → `openai/gpt-image-2.6-sunburst`), `redirectTarget`,
+      `redirectChain`; конфиг `redirect.models` перекрывает встроенную карту, ключи и
+      цели — с префиксом вендора или без; `redirect.enabled: false` отключает всё.
+- [x] `src/model/vector.js` — `canDrawDocument` (семейство известно и `profile.vector`
+      — нельзя рисовать документ; незнакомая модель доверяется), `vectorModelFor` больше
+      не уважает пин-нерисующий документ, `vectorModelForRequest` (редирект запрошенной
+      модели), `vectorModelChain` (модель запроса → её редирект → модель дома).
+- [x] `src/openai/fallback.js` — `isOperationFailure`: сеть, 5xx, 429, `INVALID_RESPONSE`
+      — ошибка операции, которую переживёт другая модель; 400/422/402/401 — нет.
+- [x] `src/openai/client.js` — цепочка модели включает редирект (`redirectChain`);
+      `edit`/`generate` на `isOperationFailure` идут к следующей модели цепочки и
+      объявляют `model.fallback`; векторный запрос с нерисующей моделью редиректится
+      до вызова; на векторе Nano Banana не спрашивается, сразу Sunburst.
+- [x] `src/roles/vectorizer.js` — `vectorizeAsset` идёт по `vectorModelChain`: битый
+      документ (не SVG, не открывается, заливает прозрачные места) или сетевая ошибка
+      — спрашивается следующая модель; цель переписывается только после `checkDocument`
+      и `checkFidelity`; прежний файл остаётся при полном провале; заметки о редиректе.
+- [x] `src/image/vectorize.js`, `src/commands/vectorize.js`, `src/commands/generate.js`,
+      `src/stages/vectorize.js`, `src/agent/tools.js`, `src/roles/processor.js` —
+      `vectorModelForRequest`; план и отчёт показывают реальную модель.
+- [x] `src/config/defaults.js`, `src/config/validate.js` — секция `redirect { enabled,
+      models }`, валидация по-русски; `src/index.js` — экспорт редиректа и вектора.
+- [x] `src/openai/http.js` (`@u2ai/shared`) — `fail()` гасит запрос без error и
+      `req.on('error')` вместо `once`: `req.destroy(error)` из обработчика ошибки
+      переизлучал `error` без слушателя и ронял процесс на любом обрыве сокета.
+      Тест `a socket that dies mid-request is an error of the promise, not a crash`.
+- [x] `test/redirect.test.js` — 13 тестов: карта, валидация, `isOperationFailure`,
+      векторный редирект (реальный запрос хоста получает Sunburst с `svg`),
+      обрыв сети → редирект, 500 → редирект, 400 не редиректится, выключатель,
+      битый документ → следующая модель, сеть → следующая, полный провал сохраняет
+      старый файл, заметка о редиректе.
+- [x] README (EN), planned.md (RU).
+- [x] Проверка: `u2ai-images npm test` — 533 теста, 532 проходят, 0 падений;
+      `u2ai-shared npm test` — 123 теста, 122 проходят, 0 падений; `npm run check` —
+      194/194 файлов.

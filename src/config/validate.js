@@ -152,6 +152,18 @@ export function validateConfig(config) {
     if (typeof c.fallback.enabled !== 'boolean') fail('fallback.enabled: true | false');
     validateFallbackModels(c.fallback.models, fail);
 
+    // --- redirect -------------------------------------------------------------------
+    if (!isRecord(c.redirect)) fail('redirect должен быть объектом');
+    for (const key of Object.keys(c.redirect)) {
+        if (!(key in defaults.redirect)) fail(`redirect.${key}: неизвестное поле`);
+    }
+    if (typeof c.redirect.enabled !== 'boolean') fail('redirect.enabled: true | false');
+    if (!isRecord(c.redirect.models)) fail('redirect.models должен быть объектом');
+    for (const [model, target] of Object.entries(c.redirect.models)) {
+        if (!model.trim()) fail('redirect.models: пустое имя модели');
+        if (typeof target !== 'string' || !target.trim()) fail(`redirect.models.${model}: непустая строка`);
+    }
+
     // --- batch ---------------------------------------------------------------------
     if (!isRecord(c.batch)) fail('batch должен быть объектом');
     for (const key of Object.keys(c.batch)) if (!(key in defaults.batch)) fail(`batch.${key}: неизвестное поле`);

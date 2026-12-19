@@ -29,7 +29,7 @@ import { runCorrectionStage } from '../stages/correction.js';
 import { runSvgEditStage } from '../stages/svg-edit.js';
 import { runSvgPolishStage } from '../stages/svg-polish.js';
 import { applyGeneratedAlphaMask } from '../image/alpha.js';
-import { vectorModelFor } from '../model/vector.js';
+import { vectorModelForRequest } from '../model/vector.js';
 import { vectorizeAsset } from './vectorizer.js';
 import { pictureInfo } from '../image/tools.js';
 
@@ -284,7 +284,7 @@ export async function processAssets({
             output: svg,
             cwd,
             signal,
-            model: vectorModelFor(config),
+            model: vectorModelForRequest(config, null),
         });
         notes.push(...vector.notes);
         if (vector.ok) {

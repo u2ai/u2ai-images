@@ -204,6 +204,41 @@ command names a model. The config may pin another one:
 
 The `--image-model` flag still wins over the pin: a run that wants another model says so.
 
+### The redirect of a model
+
+A model that cannot do the work is redirected to one that can. The Nano Banana of Google
+(`google/gemini-nano-banana-3`), the seedream and the riverflow are picture models: they do
+not write a document, so a vectorization asked of them goes to the model of the house —
+`openai/gpt-image-2.6-sunburst` by built-in. A model the house does not know is trusted: a
+`vendor/other-vector` named by the user is asked as it is.
+
+The same redirect takes over a failed operation: the network broke, the host answered 500 or
+the answer was not the answer — the next model of the chain answers instead of the run
+dying. A refused request (400, 422) is not redirected: it is broken for every model. The
+vectorizer also redirects a **broken document** — not an SVG, a document that does not open,
+a document that fills the transparent areas of the source — to the next model of the chain;
+the target file is replaced only when a document opens, so a failed run leaves the old file
+in place.
+
+The map is built in and may be changed by the configuration:
+
+```json
+{
+  "redirect": {
+    "enabled": true,
+    "models": {
+      "google/gemini-nano-banana-3": "openai/gpt-image-2.6-sunburst",
+      "bytedance-seed/seedream-5-5": "openai/gpt-image-2.6-sunburst"
+    }
+  }
+}
+```
+
+The keys and the targets may be bare (`gemini-nano-banana-3`) or prefixed with the vendor.
+The map of the configuration wins over the built-in one; `redirect.enabled: false` turns every
+redirect off. The `fallback.models` chain keeps its own meaning: it is the next model when a
+host refuses the model itself (an unknown id, a cap of the day).
+
 ### The refinement of the document
 
 The tracing draws the document with a **picture** model, and a picture model knows nothing
@@ -362,6 +397,12 @@ through it) and the default picture model is `bytedance-seed/seedream-5-5`.
     "models": {
       "generate": ["bytedance-seed/seedream-5-5"],
       "edit": ["bytedance-seed/seedream-5-5"]
+    }
+  },
+  "redirect": {
+    "enabled": true,
+    "models": {
+      "google/gemini-nano-banana-3": "openai/gpt-image-2.6-sunburst"
     }
   },
   "batch": {
@@ -539,6 +580,9 @@ Responses API as a fallback.
   reason, not "the picture did not arrive".
 - A model that the host refuses is followed by the next model of the chain
   (`fallback.models`), and the next backend of the pool.
+- A model that cannot do the work (a picture model asked to vectorize) or a failed operation
+  (the network broke, the host answered 500, the answer was not the answer) is redirected to
+  the model of `redirect.models` — the Sunburst of OpenAI for the Nano Banana by built-in.
 - `openai/*` models are served by `api.openai.com` or by a proxy host; a model of another
   vendor needs a proxy host — the purpose map resolves the model only to a host that is
   actually configured.

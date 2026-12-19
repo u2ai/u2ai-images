@@ -5,7 +5,8 @@
  *          (generation, editing, vectorizing), the Responses API as the fallback route, the
  *          alignment of an arbitrary frame and the fallbacks of the model.
  * @depends node:crypto, node:timers/promises, openai/errors, openai/http, openai/responses,
- *          openai/images, openai/fallback, image/sizing, model/profiles, model/purpose
+ *          openai/images, openai/fallback, image/sizing, model/profiles, model/purpose,
+ *          model/redirect, model/vector
  * @exports createClient, ApiError, retryDelayMs, resolveBackends
  * @ai.tags openai, client, api
  * @ai.hint io
@@ -54,7 +55,9 @@ import {
 import { imageModelProfile, NANO_BANANA } from '../model/profiles.js';
 import { textModelProfile, snapEffort } from '../legacy/text.js';
 import { resolvePurposeModel } from '../model/purpose.js';
-import { fallbackChain, isModelLimited, isModelUnknown, isRouteUnsupported } from './fallback.js';
+import { redirectChain } from '../model/redirect.js';
+import { vectorModelForRequest } from '../model/vector.js';
+import { fallbackChain, isModelLimited, isModelUnknown, isOperationFailure, isRouteUnsupported } from './fallback.js';
 import { aggregateFailure, createBackendPool } from './rotation.js';
 import { editPrompt, formatPicturePrompt, pictureForEditor } from '../roles/prompt-editor.js';
 import { chooseBestAnswer } from './attempts.js';
@@ -1192,14 +1195,39 @@ export async function createClient({ config, env = process.env, signal = null, o
     }
 
     /**
-     * The chain of the models of a request: the model of the request first, then its fallbacks.
+     * The chain of the models of a request: the model of the request first, then its fallbacks,
+     * then the model of its redirect.
+     *
+     * The fallback answers a refusal of the model itself (a host that does not know it, a cap of
+     * the day); the redirect is where the work goes when the model cannot do it or the operation
+     * failed (the Nano Banana of Google → the Sunburst of OpenAI). Both live in the same chain:
+     * a failure of the first model asks the next one of the chain.
      * @param {string|null} model
      * @returns {string[]}
      * @ai.hint pure
      */
     function modelChain(model) {
         const chain = fallbackChain(config, model);
+        for (const target of redirectChain(config, model)) {
+            if (!chain.includes(target)) chain.push(target);
+        }
         return chain.length ? chain : (model ? [model] : []);
+    }
+
+    /**
+     * Tell the run that the request is answered by another model.
+     * @param {{ from: string|null, to: string|null, error: unknown, kind: string }} change
+     * @returns {void}
+     * @ai.hint pure
+     */
+    function announceRedirect({ from, to, error, kind }) {
+        announce({
+            type: 'model.fallback',
+            from,
+            to,
+            reason: kind,
+            error: error?.message ?? String(error ?? ''),
+        });
     }
 
     /**
@@ -1674,8 +1702,15 @@ export async function createClient({ config, env = process.env, signal = null, o
                 background = null, references = null, referenceFiles = null, resolution = null, seed = null, compression = null,
                 frameCount = null, frameDurationMs = null, mask = null, signal: callSignal = null,
             } = {}) {
-                const usedModel = resolveModel({ model, purpose });
-                if (!usedModel) throw new ApiError('No image model is configured.', { code: 'NO_MODEL' });
+                const wantedModel = resolveModel({ model, purpose });
+                if (!wantedModel) throw new ApiError('No image model is configured.', { code: 'NO_MODEL' });
+                // A vector request is redirected to the model that draws documents when the model
+                // asked for cannot (the Nano Banana of Google, the seedream, the riverflow).
+                const requestedSvg = isSvgRequest({ model: wantedModel, format });
+                const usedModel = requestedSvg ? vectorModelForRequest(config, wantedModel) : wantedModel;
+                if (usedModel !== wantedModel) {
+                    announceRedirect({ from: wantedModel, to: usedModel, error: null, kind: 'vector' });
+                }
                 // The quality of the request: the caller's value, then the configured one, then the
                 // quality of the model itself. A model that knows no such field gets nothing.
                 const level = qualityOf(quality, config);
@@ -1731,7 +1766,8 @@ export async function createClient({ config, env = process.env, signal = null, o
                 for (let chunk = 0; chunk < calls; chunk++) {
                     const chunkCount = Math.min(perCall, wanted - collected.length);
                     let answered = false;
-                    for (const candidate of chain) {
+                    for (let candidateIndex = 0; candidateIndex < chain.length; candidateIndex++) {
+                        const candidate = chain[candidateIndex];
                         for (let index = 0; ; index++) {
                             const requestedSize = index < attempts.length ? attempts[index] : size;
                             try {
@@ -1769,8 +1805,12 @@ export async function createClient({ config, env = process.env, signal = null, o
                                 lastError = error;
                                 // Another frame is asked only when the host refused the frame.
                                 if (isImageSizeError(error) && index < attempts.length - 1) continue;
-                                // Another model is asked only when the host does not know this one.
-                                if (isModelUnknown(error)) break;
+                                // Another model is asked when the host does not know this one.
+                                if (isModelUnknown(error)) {
+                                    const next = chain[candidateIndex + 1] ?? null;
+                                    announceRedirect({ from: candidate, to: next, error, kind: 'fallback' });
+                                    break;
+                                }
                                 // A host that has capped this model for the day is asked no more
                                 // for it. The second door opens right here: a provider of another
                                 // kind may serve the very same model.
@@ -1787,6 +1827,14 @@ export async function createClient({ config, env = process.env, signal = null, o
                                         answered = true;
                                         break;
                                     }
+                                    break;
+                                }
+                                // The operation failed (the network broke, the host answered 500,
+                                // the answer was not the answer): the next model of the chain —
+                                // the redirect of the failed one — takes the work over.
+                                const next = chain[candidateIndex + 1] ?? null;
+                                if (isOperationFailure(error) && next) {
+                                    announceRedirect({ from: candidate, to: next, error, kind: 'redirect' });
                                     break;
                                 }
                                 throw error;
@@ -1846,11 +1894,18 @@ export async function createClient({ config, env = process.env, signal = null, o
                 frameCount = null, frameDurationMs = null, mask = null, attemptCount = 1,
                 paddingOutput = 'keep', signal: callSignal = null,
             } = {}) {
-                const usedModel = resolveModel({ model, purpose });
-                if (!usedModel) throw new ApiError('No image model is configured.', { code: 'NO_MODEL' });
+                const wantedModel = resolveModel({ model, purpose });
+                if (!wantedModel) throw new ApiError('No image model is configured.', { code: 'NO_MODEL' });
                 if (!files.length) throw new ApiError('The edit needs at least one source picture.', { code: 'INVALID_REQUEST' });
                 if (paddingOutput !== 'crop' && paddingOutput !== 'keep') {
                     throw new ApiError("paddingOutput must be 'crop' or 'keep'.", { code: 'INVALID_REQUEST' });
+                }
+                // A vector request is redirected to the model that draws documents when the model
+                // asked for cannot (the Nano Banana of Google, the seedream, the riverflow).
+                const requestedSvg = isSvgRequest({ model: wantedModel, format });
+                const usedModel = requestedSvg ? vectorModelForRequest(config, wantedModel) : wantedModel;
+                if (usedModel !== wantedModel) {
+                    announceRedirect({ from: wantedModel, to: usedModel, error: null, kind: 'vector' });
                 }
                 // The quality of the request: the caller's value, then the configured one, then the
                 // quality of the model itself. A model that knows no such field gets nothing.
@@ -2059,7 +2114,8 @@ export async function createClient({ config, env = process.env, signal = null, o
                     }
                 }
                 let lastError = null;
-                for (const candidate of chain) {
+                for (let candidateIndex = 0; candidateIndex < chain.length; candidateIndex++) {
+                    const candidate = chain[candidateIndex];
                     // The host of another protocol may be the only host of the run: the
                     // operator named it with `--base-url`. Then the OpenAI-shaped route has
                     // nobody to ask, and the provider is asked in its own way from the start.
@@ -2087,7 +2143,11 @@ export async function createClient({ config, env = process.env, signal = null, o
                         } catch (error) {
                             lastError = error;
                             if (isImageSizeError(error) && index < attempts.length - 1) continue;
-                            if (isModelUnknown(error)) break;
+                            if (isModelUnknown(error)) {
+                                const next = chain[candidateIndex + 1] ?? null;
+                                announceRedirect({ from: candidate, to: next, error, kind: 'fallback' });
+                                break;
+                            }
                             // A host that has capped this model for the day is asked no more
                             // for it. The second door opens right here: a provider of another
                             // kind may serve the very same model, so the run goes on at once
@@ -2095,6 +2155,14 @@ export async function createClient({ config, env = process.env, signal = null, o
                             if (isModelLimited(error)) {
                                 const rescued = await editWithApimart(candidate);
                                 if (rescued) return await finishEdit(rescued, candidate);
+                                break;
+                            }
+                            // The operation failed (the network broke, the host answered 500,
+                            // the answer was not the answer): the next model of the chain —
+                            // the redirect of the failed one — takes the work over.
+                            const next = chain[candidateIndex + 1] ?? null;
+                            if (isOperationFailure(error) && next) {
+                                announceRedirect({ from: candidate, to: next, error, kind: 'redirect' });
                                 break;
                             }
                             throw error;

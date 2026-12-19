@@ -38,7 +38,7 @@ import { enhancePicture } from '../image/enhance.js';
 import { vectorizeAsset } from '../roles/vectorizer.js';
 import { editSvgDocument, tidySvgAsset } from '../roles/svg-editor.js';
 import { drawSvgDocument } from '../roles/svg-drawer.js';
-import { vectorModelFor } from '../model/vector.js';
+import { vectorModelForRequest } from '../model/vector.js';
 import { sniffImage } from '../openai/images.js';
 import { effortFor } from './effort.js';
 import { resolveInside } from '@u2ai/shared/access-paths';
@@ -355,7 +355,7 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 input,
                 output,
                 prompt: args.prompt ?? '',
-                model: args.model ?? vectorModelFor(config),
+                model: vectorModelForRequest(config, args.model),
                 cwd,
                 signal,
                 maxBytes,

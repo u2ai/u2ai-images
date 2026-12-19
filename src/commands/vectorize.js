@@ -10,7 +10,7 @@
 
 import path from 'node:path';
 import { vectorizeAsset } from '../roles/vectorizer.js';
-import { vectorModelFor } from '../model/vector.js';
+import { vectorModelForRequest } from '../model/vector.js';
 import {
     createCommandClient,
     reportPlan,
@@ -33,7 +33,7 @@ export async function run(ctx) {
     const output = options.out
         ? path.resolve(cwd, options.out)
         : path.resolve(cwd, path.join(path.dirname(input), `${path.parse(input).name}.svg`));
-    const model = options.imageModel ?? vectorModelFor(config);
+    const model = vectorModelForRequest(config, options.imageModel);
 
     const plan = {
         command: 'vectorize',
@@ -58,6 +58,7 @@ export async function run(ctx) {
         if (!result.suitable) {
             renderer.line('warn', `The picture has ${result.colors} colors: the tracing may be heavy.`);
         }
+        for (const note of result.notes) renderer.event({ type: 'verbose', kind: 'info', text: note });
         if (!result.ok) {
             renderer.line('warn', `The SVG was not saved: ${result.reason}.`);
             return options.json

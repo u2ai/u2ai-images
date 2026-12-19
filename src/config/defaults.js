@@ -82,6 +82,18 @@ export const defaults = {
     ],
     /** Fallback models: { "<model>": ["<fallback>", ...], "*": [...] }. */
     fallback: { enabled: true, models: {} },
+    /**
+     * The redirect of a model: where the request goes when the model of the request cannot do
+     * the work (a picture model asked to vectorize goes to the model that writes documents) or
+     * the operation failed (the network broke, the host answered 500, the answer was not the
+     * answer). The map of the configuration wins over the built-in map; `enabled: false` turns
+     * every redirect off.
+     */
+    redirect: {
+        enabled: true,
+        /** { "<model>": "<model>" } — the bare or the prefixed name of the model. */
+        models: {},
+    },
 
     // --- batch ---------------------------------------------------------------------
     /**

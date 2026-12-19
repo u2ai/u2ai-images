@@ -11,10 +11,11 @@
  */
 
 import path from 'node:path';
-import { readFile, writeFile, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises';
 import { assessVectorSource, vectorizePicture } from '../image/vectorize.js';
 import { rasterColorCount, rasterInfo } from '../image/raster.js';
 import { svgToPng } from '../image/svg.js';
+import { vectorModelChain, vectorModelForRequest } from '../model/vector.js';
 
 /**
  * The instructions of the vectorizer.
@@ -109,6 +110,13 @@ async function checkFidelity(input, bytes, check) {
 
 /**
  * Trace a raster into an SVG document and write it.
+ *
+ * The document is asked of the model of the request; a model that cannot draw a document is
+ * redirected to one that does (`redirect.models`, the Sunburst of OpenAI by built-in). A
+ * broken answer — not a document, a document that does not open, a document that fills the
+ * transparent areas of the source — is not written: the next model of the chain is asked, and
+ * the target file is replaced only when a document opens. A run that dies in the middle leaves
+ * the old file and not a broken one.
  * @param {{ client: object, config?: object|null, input: string, output: string,
  *   cwd?: string, signal?: AbortSignal|null, model?: string|null, prompt?: string }} options
  * @returns {Promise<{ path: string|null, model: string|null, colors: number|null,
@@ -135,36 +143,82 @@ export async function vectorizeAsset({
             notes.push(`the source has ${prepared.colors} colors: the tracing may be heavy.`);
         }
         const temporarySvg = path.join(tempDir, path.basename(outputAbs));
-        const result = await vectorizePicture({
-            client,
-            config,
-            input: prepared.file,
-            output: temporarySvg,
-            prompt,
-            model,
-            cwd,
-            signal,
-            maxBytes,
-        });
-        const bytes = await readFile(temporarySvg).catch(() => null);
-        let check = bytes
-            ? await checkDocument({ bytes })
-            : { ok: false, reason: 'the document was not written', width: null, height: null };
-        if (check.ok) {
-            const reason = await checkFidelity(inputAbs, bytes, check);
-            if (reason) check = { ...check, ok: false, reason };
+        // The candidates of the document: the model of the request (or the redirect of the
+        // one that cannot draw), the redirect of the failed one, the model of the house.
+        const chain = vectorModelChain(config, model);
+        const asked = String(model ?? '').trim();
+        const first = vectorModelForRequest(config, model);
+        if (asked && first !== asked) {
+            notes.push(`${asked} cannot draw a document; the redirect asks ${first} instead.`);
         }
-        if (!check.ok) {
-            notes.push(check.reason);
-        } else {
-            await rename(temporarySvg, outputAbs);
+        let answeredBy = null;
+        let lastError = null;
+        let lastCheck = null;
+        for (let index = 0; index < chain.length; index++) {
+            const candidate = chain[index];
+            await unlink(temporarySvg).catch(() => {});
+            let result = null;
+            try {
+                result = await vectorizePicture({
+                    client,
+                    config,
+                    input: prepared.file,
+                    output: temporarySvg,
+                    prompt,
+                    model: candidate,
+                    cwd,
+                    signal,
+                    maxBytes,
+                });
+            } catch (error) {
+                if (error?.name === 'AbortError' || error?.code === 'ABORTED' || error?.code === 'ABORT_ERR') throw error;
+                lastError = error;
+                lastCheck = { ok: false, reason: error?.message ?? String(error), width: null, height: null };
+                notes.push(`${candidate}: ${lastCheck.reason}`);
+                const next = chain[index + 1] ?? null;
+                if (next) notes.push(`the document was not drawn by ${candidate}; the redirect asks ${next} instead.`);
+                continue;
+            }
+            answeredBy = result.model ?? candidate;
+            // The model answered: the outcome of the run is the document, not an earlier network error.
+            lastError = null;
+            const bytes = await readFile(temporarySvg).catch(() => null);
+            let check = bytes
+                ? await checkDocument({ bytes })
+                : { ok: false, reason: 'the document was not written', width: null, height: null };
+            if (check.ok) {
+                const reason = await checkFidelity(inputAbs, bytes, check);
+                if (reason) check = { ...check, ok: false, reason };
+            }
+            if (check.ok) {
+                await rename(temporarySvg, outputAbs);
+                return {
+                    path: path.relative(cwd, outputAbs).split(path.sep).join('/'),
+                    model: result.model,
+                    colors: prepared.colors,
+                    suitable: prepared.suitable,
+                    ok: true,
+                    reason: check.reason,
+                    notes,
+                };
+            }
+            lastCheck = check;
+            notes.push(`${candidate}: ${check.reason}`);
+            // A broken document asks the next model of the chain: the redirect of the one
+            // that failed takes the work over.
+            const next = chain[index + 1] ?? null;
+            if (next) {
+                notes.push(`the document of ${candidate} is broken; the redirect asks ${next} instead.`);
+            }
         }
+        if (lastError) throw lastError;
+        const check = lastCheck ?? { ok: false, reason: 'the document was not written', width: null, height: null };
         return {
-            path: check.ok ? path.relative(cwd, outputAbs).split(path.sep).join('/') : null,
-            model: result.model,
+            path: null,
+            model: answeredBy,
             colors: prepared.colors,
             suitable: prepared.suitable,
-            ok: check.ok,
+            ok: false,
             reason: check.reason,
             notes,
         };

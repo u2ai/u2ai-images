@@ -20,7 +20,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { sniffImage } from '../openai/images.js';
 import { detectMagick } from './magick.js';
 import { rasterColorCount } from './raster.js';
-import { vectorModelFor } from '../model/vector.js';
+import { vectorModelForRequest } from '../model/vector.js';
 
 /**
  * The prompt of the tracing, when the caller names none.
@@ -104,7 +104,9 @@ export async function vectorizePicture({
         magickPath: config?.image?.magickPath ?? null,
     });
     const kind = sniffImage(bytes);
-    const usedModel = model ?? vectorModelFor(config);
+    // A model that cannot draw a document is redirected to the model that can (the Nano
+    // Banana of Google → the Sunburst of OpenAI, by the redirect map).
+    const usedModel = vectorModelForRequest(config, model);
     const answer = await client.images.vectorize({
         model: usedModel,
         prompt: prompt || DEFAULT_VECTOR_PROMPT,

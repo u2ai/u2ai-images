@@ -26,7 +26,8 @@ export {
 } from './config.js';
 export { PURPOSE_NAMES, PURPOSE_MODEL_MAP } from './model/purpose.js';
 export { DEFAULT_VECTOR_MODEL, imageModelProfile, imageModelFamily } from './model/profiles.js';
-export { VECTOR_PROMPT, vectorModelFor } from './model/vector.js';
+export { VECTOR_PROMPT, canDrawDocument, vectorModelFor, vectorModelForRequest, vectorModelChain } from './model/vector.js';
+export { MODEL_REDIRECTS, redirectTarget, redirectChain } from './model/redirect.js';
 export {
     describeShape,
     extractScript,

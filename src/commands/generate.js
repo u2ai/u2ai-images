@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { readPrompt } from '../core/prompt.js';
 import { createImageSink } from '../core/sink.js';
 import { canonicalPurpose, PURPOSE_NAMES, resolvePurposeModel } from '../model/purpose.js';
-import { VECTOR_PROMPT, vectorModelFor } from '../model/vector.js';
+import { VECTOR_PROMPT, vectorModelForRequest } from '../model/vector.js';
 import { applyGeneratedAlphaMask, alphaFormatWarning } from '../image/alpha.js';
 import { sniffImage } from '../openai/images.js';
 import { readDesignDirection, withDesignDirection } from '../core/design.js';
@@ -57,8 +57,9 @@ export async function run(ctx) {
         throw usageError(`Unknown purpose "${asked}". Known purposes: ${PURPOSE_NAMES.join(', ')}.`);
     }
 
-    const model = options.imageModel
-        ?? (vector ? vectorModelFor(config) : (resolvePurposeModel(config, purpose) ?? config?.imageModel ?? null));
+    const model = vector
+        ? vectorModelForRequest(config, options.imageModel)
+        : (options.imageModel ?? resolvePurposeModel(config, purpose) ?? config?.imageModel ?? null);
     const size = options.size ?? config?.image?.size ?? null;
     const resolution = options.resolution ?? config?.image?.resolution ?? null;
     const background = options.background ?? config?.image?.background ?? 'auto';

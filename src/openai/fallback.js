@@ -5,7 +5,7 @@
  *          failures that ask for another model, another route or another host.
  * @depends model/fallback, image/sizing, openai/rotation
  * @exports fallbackModels, fallbackChain, withModelFallback, isRouteUnsupported, isModelUnknown,
- *          isModelLimited, isImageSizeError
+ *          isModelLimited, isOperationFailure, isImageSizeError
  * @ai.tags openai, fallback
  * @ai.hint keep
  */
@@ -109,4 +109,40 @@ export function isModelUnknown(error) {
     const message = String(error?.message ?? '');
     if (!/model/i.test(message)) return false;
     return /not\s+found|does\s+not\s+exist|unknown|unavailable|no\s+such|no\s+model|not\s+supported/i.test(message);
+}
+
+/** The kinds of a refusal that another model may survive: the operation failed, not the request. */
+const OPERATION_FAILURES = new Set([
+    FAILURE.NETWORK, FAILURE.SERVER, FAILURE.RATE, FAILURE.OTHER,
+]);
+
+/**
+ * The operation failed for a reason another model may survive.
+ *
+ * The network broke, the host answered 500, the host is busy or the answer was not the
+ * answer: the same work may be done by another model. A refused request (400, 422) is broken
+ * for every model and is not one of them; a host without money, a bad key, a missing route and
+ * a cancelled run are not about the model either — those have their own doors.
+ *
+ * When the refusal is the aggregate of a whole rotation, the answer is yes when a host said
+ * so and no host said the request itself was wrong.
+ * @param {import('@u2ai/shared/openai-errors').ApiError|Error} error
+ * @returns {boolean}
+ * @exports
+ * @ai.hint pure
+ */
+export function isOperationFailure(error) {
+    if (!error) return false;
+    if (error?.name === 'AbortError' || error?.code === 'ABORTED' || error?.code === 'ABORT_ERR') return false;
+    const attempts = attemptsOf(error);
+    if (attempts.length) {
+        if (attempts.some((item) => item.kind === FAILURE.REQUEST || item.kind === FAILURE.ABORT)) return false;
+        return attempts.some((item) => OPERATION_FAILURES.has(item.kind));
+    }
+    const status = Number(error?.status ?? 0);
+    if (status === 400 || status === 401 || status === 403 || status === 404 || status === 405 || status === 422) return false;
+    if (status >= 500) return true;
+    if (status === 408 || status === 409 || status === 425 || status === 429) return true;
+    if (error?.code === 'NETWORK_ERROR' || error?.code === 'INVALID_RESPONSE' || error?.code === 'API_ERROR') return true;
+    return /network|fetch failed|econnreset|etimedout|socket hang up|timed out|timeout/i.test(String(error?.message ?? ''));
 }
