@@ -500,12 +500,14 @@ the model (`4K` on the seedream becomes `2K`, or the request is refused by the v
 the shape is pulled down to the closest shape of the menu of the model (the seedream takes
 the cinema frames `9:19.5`, `9:20` and `9:21`, the gpt-image stops at `21:9`).
 
-The Nano Banana of Google is tuned by a **shape** and a tier, not by a pixel frame: the
-vendor builds the pixels itself, and a frame that is not on its menu is dropped by the
-gateway — the answer comes back square. So for that family a shape (`16:9`) goes as
-`aspect_ratio`, a tier (`4K`) as `resolution`, and a pixel frame (`1024x1024`) becomes the
-shape it stands for (`1:1`). Its menu is wider than the standard catalogue: the four
-extreme shapes (`1:4`, `4:1`, `1:8`, `8:1`) are the banners and the tapes.
+~~The Nano Banana of Google is tuned by a **shape** and a tier, not by a pixel frame: the~~
+~~vendor builds the pixels itself, and a frame that is not on its menu is dropped by the~~
+~~gateway — the answer comes back square. So for that family a shape (`16:9`) goes as~~
+~~`aspect_ratio`, a tier (`4K`) as `resolution`, and a pixel frame (`1024x1024`) becomes the~~
+~~shape it stands for (`1:1`). Its menu is wider than the standard catalogue: the four~~
+~~extreme shapes (`1:4`, `4:1`, `1:8`, `8:1`) are the banners and the tapes.~~
+
+Nano Banana 3 of Google supports any `size`, up to 8K...
 
 The tier of that family is a **budget of pixels**, not a cap on the long side, and the tier of
 the picture is named with it: the vendor draws at its own default (`1K`) when the request
