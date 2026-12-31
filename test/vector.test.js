@@ -85,9 +85,10 @@ function options(extra = {}) {
     };
 }
 
-test('the house draws a vector document with the Sunburst of OpenAI', () => {
+test('the house draws a vector document with the Nano Banana, and the Sunburst is the fallback', () => {
     const config = cloneDefaults();
-    assert.equal(vectorModelFor(config), DEFAULT_VECTOR_MODEL);
+    assert.equal(vectorModelFor(config), 'google/gemini-nano-banana-3');
+    assert.equal(vectorModelFor({}), DEFAULT_VECTOR_MODEL);
     assert.equal(DEFAULT_VECTOR_MODEL, 'openai/gpt-image-2.6-sunburst');
 });
 
@@ -113,7 +114,7 @@ test('the generation of a vector graphic asks the vector model and asks for a do
     });
     assert.equal(code, 0);
     assert.equal(json[0].type, 'plan');
-    assert.equal(json[0].model, DEFAULT_VECTOR_MODEL);
+    assert.equal(json[0].model, 'google/gemini-nano-banana-3');
     assert.equal(json[0].format, 'svg');
     assert.match(json[0].prompt, /a fox badge/);
     assert.match(json[0].prompt, /vector SVG document/);
@@ -130,5 +131,5 @@ test('the tracing of a picture asks the vector model too', async () => {
         cwd: dir,
     });
     assert.equal(code, 0);
-    assert.equal(json[0].model, DEFAULT_VECTOR_MODEL);
+    assert.equal(json[0].model, 'google/gemini-nano-banana-3');
 });

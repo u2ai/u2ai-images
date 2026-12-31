@@ -45,10 +45,11 @@ function bareName(model) {
  * The built-in redirect of a model: the model that answers when this one cannot do the work
  * or the work failed.
  *
- * The Nano Banana of Google is the picture model of the house: when it cannot do the work,
- * the Sunburst of OpenAI answers — it is the second model of every purpose and the model that
- * writes a document. The keys are the bare names: the lookup matches the model with or without
- * its vendor prefix.
+ * The Nano Banana of Google writes the document through the text route of the API; when it
+ * cannot answer (the text route is unavailable, the answer carries no document or the host
+ * fails), the Sunburst of OpenAI answers — it is the second model of every purpose and the
+ * model that takes `output_format: svg`. The keys are the bare names: the lookup matches the
+ * model with or without its vendor prefix.
  * @type {Readonly<Record<string, string>>}
  */
 export const MODEL_REDIRECTS = Object.freeze({

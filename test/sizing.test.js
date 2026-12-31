@@ -47,6 +47,7 @@ import {
 import {
     backgroundValue,
     encodeMultipart,
+    extractSvgDocument,
     generationBody,
     imageFormatField,
     imageModelFor,
@@ -213,6 +214,12 @@ test('the payload of a request', () => {
     assert.deepEqual(normalizeVectorRatio('landscape'), '4:3');
     assert.deepEqual(svgConversionModel(GPT), { model: 'gpt-6.2-sol' });
     assert.equal(svgConversionModel('recraft/recraft-v4.1-pro-vector'), null);
+    assert.equal(svgConversionModel('google/gemini-nano-banana-3'), null, 'Nano Banana uses the text route');
+    const GOOD_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>';
+    assert.equal(extractSvgDocument(`\`\`\`xml\n${GOOD_SVG}\n\`\`\``), GOOD_SVG);
+    assert.equal(extractSvgDocument(`Here it is: ${GOOD_SVG} done.`), GOOD_SVG);
+    assert.equal(extractSvgDocument('no document'), null);
+    assert.equal(extractSvgDocument(`data:image/svg+xml;base64,${Buffer.from(GOOD_SVG).toString('base64')}`), GOOD_SVG);
 });
 
 test('the body of a generation', () => {

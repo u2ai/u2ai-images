@@ -45,9 +45,10 @@ export const NANO_BANANA_MODEL = 'google/gemini-nano-banana-3';
 /**
  * The model that draws a vector document when the house does not name another one.
  *
- * The Sunburst of OpenAI takes `output_format: svg` and writes the document with the
- * conversion model of the gateway (`SVG_CONVERSION_MODEL`), so the trace of a picture and
- * the drawing of a new one travel the same road.
+ * The built-in fallback is the Sunburst of OpenAI: it takes `output_format: svg` and writes
+ * the document with the conversion model of the gateway (`SVG_CONVERSION_MODEL`). A config
+ * with the house's purpose lists asks the Nano Banana first — it writes the document through
+ * the text route of the API — and the Sunburst remains its redirect.
  */
 export const DEFAULT_VECTOR_MODEL = 'openai/gpt-image-2.6-sunburst';
 
@@ -237,8 +238,10 @@ export const IMAGE_MODEL_PROFILES = Object.freeze([
         qualities: ['auto', 'low', 'medium', 'high'],
         mask: true,
         maxImages: 4,
-        vector: false // not sure about correct support, needs additional API workarounds
-        //vector: true,
+        // The document is written by the text route of the model (Responses API): the
+        // images route takes `output_format: svg` only for the gpt-image family, while
+        // Nano Banana 3 answers an SVG document as text when it is asked for one.
+        vector: true,
     }),
     Object.freeze({
         match: SEEDREAM,

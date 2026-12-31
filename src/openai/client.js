@@ -31,6 +31,7 @@ import {
 import {
     backgroundValue,
     encodeMultipart,
+    extractSvgDocument,
     generationBody,
     imageFormatField,
     imageQualityValue,
@@ -95,6 +96,17 @@ import {
 
 /** Statuses worth another try on the same backend. */
 const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
+
+/**
+ * The instruction of the SVG document asked through the text route of the model.
+ *
+ * The Nano Banana family writes a document as text when it is asked to; the images route of
+ * that family has no `output_format: svg` field like the gpt-image family. The answer is
+ * read from the text and put into an `image/svg+xml` payload.
+ */
+const SVG_TEXT_INSTRUCTIONS = 'You write SVG documents. Answer with the complete SVG document only: '
+    + 'one <svg> root with a viewBox, width and height, no prose and no markdown around it, '
+    + 'no <image>, no base64 and no external references. The result must open in a browser as it is written.';
 
 const defaults = Object.freeze({
     retries: 3,
@@ -1273,6 +1285,100 @@ export async function createClient({ config, env = process.env, signal = null, o
     }
 
     /**
+     * Ask Nano Banana 3 for an SVG document through the text route (Responses API).
+     *
+     * The Nano Banana family does not take the gpt-image `output_format: svg` pair: it
+     * writes an editable SVG document as text when the prompt asks for one. The source
+     * pictures of an edit travel as `input_image` parts, and the answer is the text that
+     * carries the `<svg>` markup. A host without the Responses route is asked through
+     * Chat Completions with `modalities: ['text']`.
+     * @param {{ model: string, prompt: string, frame?: string|null, references?: string[],
+     *   signal?: AbortSignal|null }} params
+     * @returns {Promise<{ payloads: string[], route: string, raw: object }>}
+     * @ai.hint io
+     */
+    async function svgTextOnce({ model, prompt = '', frame = null, references = [], signal: callSignal = null }) {
+        const askedFrame = /^\d+\s*x\s*\d+$/i.test(String(frame ?? '').trim())
+            ? String(frame).trim().replace(/\s+/g, '')
+            : null;
+        const parts = [String(prompt ?? '').trim()];
+        if (askedFrame) {
+            const [width, height] = askedFrame.split('x');
+            parts.push(`The SVG document must have width="${width}" height="${height}" and a viewBox="0 0 ${width} ${height}".`);
+        }
+        const textPrompt = parts.filter(Boolean).join('\n\n');
+        const input = references.length
+            ? [{
+                role: 'user',
+                content: [
+                    { type: 'input_text', text: textPrompt },
+                    ...references.map((url) => ({ type: 'input_image', image_url: url })),
+                ],
+            }]
+            : textPrompt;
+        const body = buildResponsesBody({
+            model,
+            instructions: SVG_TEXT_INSTRUCTIONS,
+            input,
+            store: false,
+        });
+        try {
+            const answer = await call('responses', {
+                method: 'POST', body, kind: 'text', model, signal: callSignal,
+                supports: 'responses', route: 'image-svg',
+            });
+            const failure = responsesError(answer, 'responses');
+            if (failure) throw failure;
+            const text = responsesOutputText(answer)
+                || (typeof answer?.output_text === 'string' ? answer.output_text : '');
+            const svg = extractSvgDocument(text);
+            if (!svg) {
+                throw new ApiError('The text answer of the model carries no SVG document.', { code: 'INVALID_RESPONSE' });
+            }
+            return { payloads: [Buffer.from(svg, 'utf8').toString('base64')], route: 'responses', raw: answer };
+        } catch (error) {
+            if (!isRouteUnsupported(error)) throw error;
+            const content = references.length
+                ? [
+                    { type: 'text', text: textPrompt },
+                    ...references.map((url) => ({ type: 'image_url', image_url: { url } })),
+                ]
+                : textPrompt;
+            const chatBody = {
+                model,
+                messages: [{ role: 'user', content }],
+                modalities: ['text'],
+            };
+            const answer = await call('chat/completions', {
+                method: 'POST', body: chatBody, kind: 'text', model, signal: callSignal,
+                route: 'image-svg-chat',
+            });
+            const failure = responsesError(answer, 'chat/completions');
+            if (failure) throw failure;
+            const message = answer?.choices?.[0]?.message ?? {};
+            const text = typeof message.content === 'string'
+                ? message.content
+                : (Array.isArray(message.content)
+                    ? message.content.map((part) => (typeof part === 'string' ? part : String(part?.text ?? ''))).join('')
+                    : '');
+            let svg = extractSvgDocument(text);
+            if (!svg && Array.isArray(message.images)) {
+                for (const image of message.images) {
+                    const url = image?.image_url?.url ?? image?.url ?? (typeof image === 'string' ? image : null);
+                    if (typeof url === 'string' && /^data:image\/svg\+xml/i.test(url)) {
+                        svg = extractSvgDocument(url);
+                        if (svg) break;
+                    }
+                }
+            }
+            if (!svg) {
+                throw new ApiError('The chat answer of the model carries no SVG document.', { code: 'INVALID_RESPONSE' });
+            }
+            return { payloads: [Buffer.from(svg, 'utf8').toString('base64')], route: 'chat/completions', raw: answer };
+        }
+    }
+
+    /**
      * Generate a picture: one attempt of one model.
      * @param {object} params
      * @returns {Promise<{ payloads: string[], route: string, raw: object }>}
@@ -1280,6 +1386,12 @@ export async function createClient({ config, env = process.env, signal = null, o
      */
     async function generateOnce({ model, prompt, size, quality, n, format, background, references, resolution,
         seed, compression, frameCount, frameDurationMs, mask, signal: callSignal }) {
+        // The Nano Banana family draws an SVG document through the text route, not with the
+        // pictures route of the gpt-image family (`output_format: svg` + `svg.model`).
+        if (isSvgRequest({ model, format }) && NANO_BANANA.test(String(model ?? ''))) {
+            const frame = /^\d+\s*x\s*\d+$/i.test(String(size ?? '').trim()) ? String(size).trim() : null;
+            return await svgTextOnce({ model, prompt, frame, references, signal: callSignal });
+        }
         const body = generationBody({
             model, prompt, size, quality, n, format, background, references, resolution, sizeHint: sizeHintMode,
             seed, compression, frameCount, frameDurationMs, mask,
@@ -1715,11 +1827,14 @@ export async function createClient({ config, env = process.env, signal = null, o
                 // quality of the model itself. A model that knows no such field gets nothing.
                 const level = qualityOf(quality, config);
                 const profile = imageModelProfile(usedModel);
-                // How many pictures the caller wants, and how many of them one request may carry.
-                const wanted = Number.isSafeInteger(n) && n > 0 ? n : 1;
-                const perCall = Math.max(1, profile.maxImages ?? 1);
-                const calls = Math.ceil(wanted / perCall);
                 const vector = isSvgRequest({ model: usedModel, format });
+                // How many pictures the caller wants, and how many of them one request may carry.
+                // The text route of Nano Banana draws one SVG document per call.
+                const wanted = Number.isSafeInteger(n) && n > 0 ? n : 1;
+                const perCall = Math.max(1, vector && NANO_BANANA.test(String(usedModel ?? ''))
+                    ? 1
+                    : (profile.maxImages ?? 1));
+                const calls = Math.ceil(wanted / perCall);
                 const generationReferences = [
                     ...(Array.isArray(references) ? references : []),
                     ...(Array.isArray(referenceFiles) ? referenceFiles.map((file) => (
@@ -2075,6 +2190,12 @@ export async function createClient({ config, env = process.env, signal = null, o
                     warnings,
                 });
                 const finishEdit = async (answer, answeredModel) => {
+                    // A vector answer is a document: it is never cropped, resampled or placed
+                    // on a raster frame.
+                    if (vector) {
+                        if (hash) await journal.writeJson(hash, answer.payloads);
+                        return editResult(answer, answeredModel);
+                    }
                     const cropped = padding /*&& paddingOutput === 'crop'*/
                         ? await cropPayloads(answer.payloads, padding, adapter)
                         : answer.payloads;
@@ -2127,6 +2248,24 @@ export async function createClient({ config, env = process.env, signal = null, o
                             if (onlyForeign) {
                                 const rescued = await editWithApimart(candidate);
                                 if (rescued) return await finishEdit(rescued, candidate);
+                            }
+                            // Nano Banana 3 writes the SVG document itself through the text
+                            // route: the source pictures travel as input images.
+                            if (vector && NANO_BANANA.test(String(candidate ?? ''))) {
+                                const references = requestFiles.map((file) => (
+                                    `data:${file.mime || 'image/png'};base64,${Buffer.from(file.bytes).toString('base64')}`
+                                ));
+                                const frame = askedFrame
+                                    ? `${askedFrame.width}x${askedFrame.height}`
+                                    : attemptSize;
+                                const answer = await svgTextOnce({
+                                    model: candidate,
+                                    prompt: text,
+                                    frame,
+                                    references,
+                                    signal: callSignal,
+                                });
+                                return await finishEdit(answer, candidate);
                             }
                             const fields = buildEditFields({
                                 model: candidate, prompt: text, size: attemptSize, format, background,

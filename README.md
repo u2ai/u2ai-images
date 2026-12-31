@@ -193,10 +193,16 @@ ai-image vectorize logo.png --out logo.svg
 ai-image generate "a fox badge" --format svg --out fox.svg
 ```
 
-The model of the house is `openai/gpt-image-2.6-sunburst`: it takes `output_format: svg`, and
-the gateway writes the document with its conversion model (`gpt-6.2-sol`). The house picks it
-by itself — the first model of its own lists that knows how to write a document — so neither
-command names a model. The config may pin another one:
+The house asks `google/gemini-nano-banana-3` first: the Nano Banana family does not take
+`output_format: svg` like the gpt-image family — it writes an editable SVG document as text
+through the **Responses API** of the gateway (with the source pictures as `input_image` parts
+for a tracing; a host without `/responses` is asked through `/chat/completions` with
+`modalities: ["text"]`). The house reads the `<svg>` document out of the text answer and saves
+it as `image/svg+xml`. The Sunburst of OpenAI (`openai/gpt-image-2.6-sunburst`) stays the
+fallback: it takes `output_format: svg`, and the gateway writes the document with its
+conversion model (`gpt-6.2-sol`). The house picks the model by itself — the first model of
+its own lists that knows how to write a document — so neither command names a model. The
+config may pin another one:
 
 ```json
 { "vectorModel": "openai/gpt-image-2.6-sunburst" }
@@ -206,11 +212,12 @@ The `--image-model` flag still wins over the pin: a run that wants another model
 
 ### The redirect of a model
 
-A model that cannot do the work is redirected to one that can. The Nano Banana of Google
-(`google/gemini-nano-banana-3`), the seedream and the riverflow are picture models: they do
-not write a document, so a vectorization asked of them goes to the model of the house —
-`openai/gpt-image-2.6-sunburst` by built-in. A model the house does not know is trusted: a
-`vendor/other-vector` named by the user is asked as it is.
+A model that cannot do the work is redirected to one that can. The seedream and the
+riverflow are picture models: they do not write a document, so a vectorization asked of them
+goes to the model of the house — `google/gemini-nano-banana-3` by built-in, with the Sunburst
+of OpenAI as its redirect when the text route of the Nano Banana fails or its answer carries
+no SVG document. A model the house does not know is trusted: a `vendor/other-vector` named by
+the user is asked as it is.
 
 The same redirect takes over a failed operation: the network broke, the host answered 500 or
 the answer was not the answer — the next model of the chain answers instead of the run

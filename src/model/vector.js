@@ -7,11 +7,12 @@
  *   model of the house's own lists that knows how to write a document, then the Sunburst of
  *   OpenAI — the model that takes `output_format: svg`.
  *
- *   **The redirect.** A picture model that cannot write a document (the Nano Banana of
- *   Google, the seedream, the riverflow) is redirected to the model that writes one: the
- *   redirect of the model (`redirect.models`, the Sunburst by built-in) first, then the
- *   vector model of the house. A model the house does not know is trusted — a user who names
- *   a vector model knows what it is.
+ *   **The redirect.** A picture model that cannot write a document (the seedream, the
+ *   riverflow) is redirected to the model that writes one: the redirect of the model
+ *   (`redirect.models`, the Sunburst by built-in) first, then the vector model of the
+ *   house. The Nano Banana of Google writes the document itself through the text route of
+ *   the API, and its redirect is the fallback when that route fails. A model the house does
+ *   not know is trusted — a user who names a vector model knows what it is.
  *
  * @depends model/profiles, model/redirect
  * @usedBy commands/generate, commands/vectorize, image/vectorize, stages/vectorize,
@@ -28,8 +29,9 @@ import { redirectChain } from './redirect.js';
 /**
  * The instruction that turns a picture into a vector document.
  *
- * The model behind `output_format: svg` paints the picture and the conversion model writes
- * the document, so the prompt has to ask for a document and not for a picture.
+ * The gpt-image family paints the picture and the conversion model writes the document,
+ * while the Nano Banana family writes the document itself through the text route of the
+ * API. Either way the prompt has to ask for a document and not for a picture.
  *
  * **Прозрачность — часть задания.** Растр с прозрачным фоном (логотип, знак, капля) — это
  * фигура на пустоте, и документ должен быть фигурой на пустоте: без фона, без
@@ -54,9 +56,10 @@ export const VECTOR_PROMPT = 'Draw this as a vector SVG document: the same shape
  * May this model draw a document?
  *
  * The house knows what the families do: the gpt-image family takes `output_format: svg`
- * (and the recraft vector family its own `image_format: svg`), while the Nano Banana, the
- * seedream and the riverflow are picture models and carry no document mode. A model the
- * house does not know is trusted — it may be a vector model of another vendor.
+ * (and the recraft vector family its own `image_format: svg`), the Nano Banana family writes
+ * the document as text through the Responses API, while the seedream and the riverflow are
+ * picture models and carry no document mode. A model the house does not know is trusted — it
+ * may be a vector model of another vendor.
  * @param {string|null|undefined} model
  * @returns {boolean}
  * @exports
@@ -144,7 +147,17 @@ export function vectorModelChain(config = null, model = null) {
     };
     const first = vectorModelForRequest(config, model);
     push(first);
-    for (const target of redirectChain(config, first)) push(target);
+    // Follow the redirect of the first model to the end: the fallback of the fallback is
+    // still a model that may answer the document.
+    const seen = new Set([first]);
+    let current = first;
+    for (let hop = 0; hop < 8; hop++) {
+        const next = redirectChain(config, current)[0] ?? null;
+        if (!next || seen.has(next)) break;
+        push(next);
+        seen.add(next);
+        current = next;
+    }
     push(vectorModelFor(config));
     return chain;
 }

@@ -252,10 +252,11 @@ Local options:
       --kind <css|svg>  The technique of a decoration.
 
 Vector graphics:
-  The vector model of the house is openai/gpt-image-2.6-sunburst: it takes
-  "output_format: svg" and the gateway writes the document with its conversion model. The
-  tracing of a picture and the drawing of a new one both go to it; the config may pin
-  another one with "vectorModel".
+  The house asks google/gemini-nano-banana-3 for a document: it writes the SVG as text
+  through the Responses API of the gateway (with the source pictures as input images for a
+  tracing). The Sunburst of OpenAI is the fallback: it takes "output_format: svg" and the
+  gateway writes the document with its conversion model. The config may pin another model
+  with "vectorModel".
 
   ai-image vectorize picture.png --out picture.svg     trace a raster as a document
   ai-image generate "a fox badge" --format svg --out fox.svg   draw a new document

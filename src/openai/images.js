@@ -5,9 +5,9 @@
  *          the reading of an answer and the multipart body of an edit.
  * @exports IMAGE_SIZES, VECTOR_RATIOS, normalizeImageFormat, imageFormatField, resolveImageFormat,
  *          supportsTransparentBackground, backgroundValue, acceptsResponseFormat, isVectorModel,
- *          isSvgRequest, normalizeVectorRatio, svgConversionModel, encodeMultipart, imagePayloads,
- *          imageSources, pngHasAlphaChannel, readImageSize, sniffImage, withSizeHint, generationBody,
- *          imageTransport, imageModelFor, imageQualityValue
+ *          isSvgRequest, normalizeVectorRatio, svgConversionModel, extractSvgDocument, encodeMultipart,
+ *          imagePayloads, imageSources, pngHasAlphaChannel, readImageSize, sniffImage, withSizeHint,
+ *          generationBody, imageTransport, imageModelFor, imageQualityValue
  * @ai.tags openai, images
  * @ai.hint legacy-0.2
  */
@@ -342,7 +342,45 @@ export function withSizeHint(prompt, fields = {}, model = null, mode = 'auto') {
  * @returns {{model: string}|null}
  */
 export function svgConversionModel(model) {
-    return imageFormatField(model) === 'output_format' ? { model: SVG_CONVERSION_MODEL } : null;
+    const name = String(model ?? '').trim();
+    // The Nano Banana family writes the document itself through the text route: the
+    // `output_format: svg` + `svg.model` pair belongs to the gpt-image family only.
+    if (NANO_BANANA.test(name)) return null;
+    return imageFormatField(name) === 'output_format' ? { model: SVG_CONVERSION_MODEL } : null;
+}
+
+/**
+ * Extract an SVG document from the text of a model answer.
+ *
+ * The model may wrap the document in an XML/HTML fence or add a line of prose before it. The
+ * root `<svg>` element is what is kept: from the opening `<svg` to the closing `</svg>` (or
+ * the self-closing root when the drawing has no children). A data URL of `image/svg+xml` is
+ * decoded as well.
+ * @param {string|null|undefined} text
+ * @returns {string|null}
+ * @exports
+ * @ai.hint pure
+ */
+export function extractSvgDocument(text) {
+    const raw = String(text ?? '').trim();
+    if (!raw) return null;
+    const dataUrl = /^data:image\/svg\+xml((?:;[^,]*)?),([\s\S]+)$/i.exec(raw);
+    if (dataUrl) {
+        try {
+            return /;base64/i.test(dataUrl[1])
+                ? Buffer.from(dataUrl[2], 'base64').toString('utf8')
+                : decodeURIComponent(dataUrl[2]);
+        } catch {
+            // Fall through to searching for the markup itself.
+        }
+    }
+    const lower = raw.toLowerCase();
+    const start = lower.indexOf('<svg');
+    if (start === -1) return null;
+    const close = lower.indexOf('</svg>', start);
+    if (close !== -1) return raw.slice(start, close + '</svg>'.length).trim();
+    const selfClosing = /^<svg\b[^>]*\/>/i.exec(raw.slice(start));
+    return selfClosing ? selfClosing[0] : null;
 }
 
 /**

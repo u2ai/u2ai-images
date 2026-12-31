@@ -104,8 +104,8 @@ export async function vectorizePicture({
         magickPath: config?.image?.magickPath ?? null,
     });
     const kind = sniffImage(bytes);
-    // A model that cannot draw a document is redirected to the model that can (the Nano
-    // Banana of Google → the Sunburst of OpenAI, by the redirect map).
+    // A model that cannot draw a document is redirected to the model that can (the seedream
+    // and the riverflow → the Nano Banana, then the Sunburst of OpenAI by the redirect map).
     const usedModel = vectorModelForRequest(config, model);
     const answer = await client.images.vectorize({
         model: usedModel,

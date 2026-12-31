@@ -1,10 +1,10 @@
 /**
  * @file test/redirect.test.js
  * @module test/redirect
- * @purpose The redirect of a model: the Nano Banana of Google cannot draw a document and the
- *          Sunburst of OpenAI answers; a failed operation (a broken network, a sick host) is
- *          taken over by the model of the redirect; the vectorizer asks the next model of the
- *          chain when the document of the first one is broken.
+ * @purpose The redirect of a model: the Nano Banana of Google writes a document through the
+ *          text route of the API and the Sunburst of OpenAI is its fallback; a failed operation
+ *          (a broken network, a sick host) is taken over by the model of the redirect; the
+ *          vectorizer asks the next model of the chain when the document of the first one is broken.
  * @depends node:test, node:http, node:fs/promises, node:os, node:path, model/redirect,
  *          model/vector, openai/client, roles/vectorizer, config/validate
  */
@@ -116,14 +116,14 @@ async function logo() {
 
 test('the house knows which models draw a document', () => {
     assert.equal(canDrawDocument(SUNBURST), true, 'the gpt-image family takes output_format: svg');
-    assert.equal(canDrawDocument(NANO), false, 'the Nano Banana draws pictures, not documents');
+    assert.equal(canDrawDocument(NANO), true, 'the Nano Banana draws the document through the text route');
     assert.equal(canDrawDocument('bytedance-seed/seedream-5-5'), false);
     assert.equal(canDrawDocument('sourceful/riverflow-v2.6-pro'), false);
     assert.equal(canDrawDocument('vendor/other-vector'), true, 'a model the house does not know is trusted');
     assert.equal(canDrawDocument(null), false);
 });
 
-test('the Nano Banana is redirected to the Sunburst of OpenAI', () => {
+test('the Nano Banana falls back to the Sunburst of OpenAI when its text route fails', () => {
     assert.equal(MODEL_REDIRECTS['gemini-nano-banana-3'], DEFAULT_VECTOR_MODEL);
     assert.equal(redirectTarget(cloneDefaults(), NANO), SUNBURST);
     assert.equal(redirectTarget(cloneDefaults(), 'gemini-nano-banana-3'), SUNBURST, 'the bare name finds the same redirect');
@@ -139,20 +139,25 @@ test('the Nano Banana is redirected to the Sunburst of OpenAI', () => {
 });
 
 test('a pinned vector model that cannot draw a document is redirected to the house model', () => {
+    const SEEDREAM = 'bytedance-seed/seedream-5-5';
     const config = cloneDefaults();
-    config.vectorModel = NANO;
-    assert.equal(vectorModelFor(config), DEFAULT_VECTOR_MODEL);
+    config.vectorModel = SEEDREAM;
+    assert.equal(vectorModelFor(config), NANO);
     // An explicit model of the request is redirected the same way.
-    assert.equal(vectorModelForRequest(cloneDefaults(), NANO), DEFAULT_VECTOR_MODEL);
+    assert.equal(vectorModelForRequest(cloneDefaults(), SEEDREAM), NANO);
+    assert.equal(vectorModelForRequest(cloneDefaults(), NANO), NANO);
     assert.equal(vectorModelForRequest(cloneDefaults(), SUNBURST), SUNBURST);
     assert.equal(vectorModelForRequest(cloneDefaults(), 'vendor/other-vector'), 'vendor/other-vector');
-    assert.equal(vectorModelForRequest(cloneDefaults(), null), DEFAULT_VECTOR_MODEL);
+    assert.equal(vectorModelForRequest(cloneDefaults(), null), NANO);
     // The chain of the document: the model of the request, its redirect, the house model.
-    assert.deepEqual(vectorModelChain(cloneDefaults(), NANO), [SUNBURST]);
+    assert.deepEqual(vectorModelChain(cloneDefaults(), NANO), [NANO, SUNBURST]);
+    assert.deepEqual(vectorModelChain(cloneDefaults(), SEEDREAM), [NANO, SUNBURST]);
     const pinned = cloneDefaults();
     pinned.redirect.models = { [SUNBURST]: 'vendor/other-doc' };
-    assert.deepEqual(vectorModelChain(pinned, NANO), [SUNBURST, 'vendor/other-doc']);
-    assert.deepEqual(vectorModelChain(pinned, SUNBURST), [SUNBURST, 'vendor/other-doc']);
+    assert.deepEqual(vectorModelChain(pinned, NANO), [NANO, SUNBURST, 'vendor/other-doc']);
+    assert.deepEqual(vectorModelChain(pinned, SUNBURST), [SUNBURST, 'vendor/other-doc', NANO]);
+    // A house without the list falls to the built-in vector model.
+    assert.equal(vectorModelFor({}), DEFAULT_VECTOR_MODEL);
 });
 
 test('the redirect section of the configuration is checked', () => {
@@ -199,8 +204,20 @@ test('an operation failure is a failure another model may survive, a refused req
     ] } }), true);
 });
 
-test('a vectorization asked of the Nano Banana is answered by the Sunburst', async () => {
-    const host = await mockHost(() => ({ json: { data: [{ b64_json: Buffer.from(GOOD_SVG).toString('base64') }] } }));
+test('a vectorization asked of the Nano Banana goes through the text route', async () => {
+    const host = await mockHost((req) => {
+        if (req.url.endsWith('/responses')) {
+            return { json: {
+                status: 'completed',
+                model: 'gemini-nano-banana-3',
+                output: [{
+                    type: 'message', role: 'assistant',
+                    content: [{ type: 'output_text', text: `\`\`\`xml\n${GOOD_SVG}\n\`\`\`` }],
+                }],
+            } };
+        }
+        return { json: { data: [{ b64_json: Buffer.from(GOOD_SVG).toString('base64') }] } };
+    });
     const client = await createClient({ config: configFor(host.baseURL) });
     try {
         const answer = await client.images.vectorize({
@@ -208,11 +225,66 @@ test('a vectorization asked of the Nano Banana is answered by the Sunburst', asy
             prompt: 'trace this picture',
             image: { filename: 'logo.png', mime: 'image/png', bytes: Buffer.from(TINY_PNG, 'base64') },
         });
-        assert.equal(host.requests.length, 1, 'the Nano Banana is not asked to draw a document');
-        assert.equal(modelOf(host.requests[0].body), SUNBURST);
-        assert.match(host.requests[0].body, /name="output_format"\r\n\r\nsvg/);
-        assert.match(host.requests[0].body, /name="svg\[model\]"\r\n\r\ngpt-6\.2-sol/);
+        assert.equal(host.requests.length, 1, 'the Nano Banana is asked once, through its text route');
+        assert.match(host.requests[0].url, /\/responses$/);
+        const body = JSON.parse(host.requests[0].body);
+        assert.equal(body.model, NANO);
+        assert.equal(body.tools, undefined);
+        assert.ok(JSON.stringify(body.input).includes('input_image'), 'the source travels as a picture part');
+        assert.equal(answer.model, NANO);
+        assert.equal(Buffer.from(answer.images[0].bytes).toString('utf8'), GOOD_SVG);
+    } finally {
+        client.close();
+        await host.close();
+    }
+});
+
+test('a generation of an SVG with the Nano Banana goes through the text route', async () => {
+    const host = await mockHost(() => ({ json: {
+        status: 'completed',
+        model: 'gemini-nano-banana-3',
+        output: [{
+            type: 'message', role: 'assistant',
+            content: [{ type: 'output_text', text: GOOD_SVG }],
+        }],
+    } }));
+    const client = await createClient({ config: configFor(host.baseURL) });
+    try {
+        const answer = await client.images.generate({ model: NANO, prompt: 'draw a badge', format: 'svg' });
+        assert.equal(host.requests.length, 1);
+        assert.match(host.requests[0].url, /\/responses$/);
+        const body = JSON.parse(host.requests[0].body);
+        assert.equal(body.model, NANO);
+        assert.equal(answer.model, NANO);
+        assert.equal(answer.route, 'responses');
+        assert.equal(Buffer.from(answer.images[0].bytes).toString('utf8'), GOOD_SVG);
+    } finally {
+        client.close();
+        await host.close();
+    }
+});
+
+test('a text answer without an SVG document falls back to the Sunburst', async () => {
+    const host = await mockHost((req) => {
+        if (req.url.endsWith('/responses')) {
+            return { json: {
+                status: 'completed',
+                output: [{ type: 'message', content: [{ type: 'output_text', text: 'I cannot draw that.' }] }],
+            } };
+        }
+        return { json: { data: [{ b64_json: Buffer.from(GOOD_SVG).toString('base64') }] } };
+    });
+    const client = await createClient({ config: configFor(host.baseURL) });
+    try {
+        const answer = await client.images.vectorize({
+            model: NANO,
+            prompt: 'trace this picture',
+            image: { filename: 'logo.png', mime: 'image/png', bytes: Buffer.from(TINY_PNG, 'base64') },
+        });
         assert.equal(answer.model, SUNBURST);
+        assert.deepEqual(host.requests.map((item) => item.url), ['/v1/responses', '/v1/images/edits']);
+        assert.match(host.requests[1].body, /name="output_format"\r\n\r\nsvg/);
+        assert.match(host.requests[1].body, /name="svg\[model\]"\r\n\r\ngpt-6\.2-sol/);
     } finally {
         client.close();
         await host.close();
@@ -366,7 +438,7 @@ test('a run whose every model fails leaves the previous document in place', asyn
         () => vectorizeAsset({ client, input, output, cwd, model: NANO }),
         /Network error/,
     );
-    assert.deepEqual(asked, [DEFAULT_VECTOR_MODEL], 'the Nano Banana was redirected, not asked');
+    assert.deepEqual(asked, [NANO, DEFAULT_VECTOR_MODEL], 'the Nano Banana is asked, then the Sunburst');
     assert.equal(await readFile(output, 'utf8'), 'keep the previous document');
 });
 
@@ -382,9 +454,10 @@ test('the vectorizer notes the redirect of a model that cannot draw a document',
             },
         },
     };
-    const result = await vectorizeAsset({ client, config: cloneDefaults(), input, output, cwd, model: NANO });
+    const SEEDREAM = 'bytedance-seed/seedream-5-5';
+    const result = await vectorizeAsset({ client, config: cloneDefaults(), input, output, cwd, model: SEEDREAM });
     assert.equal(result.ok, true);
-    assert.deepEqual(asked, [DEFAULT_VECTOR_MODEL]);
-    assert.equal(result.model, DEFAULT_VECTOR_MODEL);
-    assert.ok(result.notes.some((note) => note.includes(NANO) && note.includes(DEFAULT_VECTOR_MODEL)));
+    assert.deepEqual(asked, [NANO]);
+    assert.equal(result.model, NANO);
+    assert.ok(result.notes.some((note) => note.includes(SEEDREAM) && note.includes(NANO)));
 });
