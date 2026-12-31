@@ -18,7 +18,7 @@ import { PURPOSE_MODEL_MAP } from '../model/purpose.js';
 export const defaults = {
     // --- models ---------------------------------------------------------------
     /** Text model: the agent roles and the AI parser talk through it. */
-    model: 'minimax/minimax-m4',
+    model: 'deepseek/deepseek-v4.1-flash-1214',
     /** Picture model: generate, edit and the technical alpha passes. */
     imageModel: 'google/gemini-nano-banana-3',
     /** Model of the AI parser; null keeps the text model. */
@@ -28,7 +28,7 @@ export const defaults = {
 
     // --- API -----------------------------------------------------------------
     /** Endpoint of the API; the backends below may override it per route. */
-    baseURL: 'https://routerai.ru/api/v1',
+    baseURL: 'https://epicai.ru/v1',
     apiKey: null,
     organization: null,
     project: null,
@@ -64,6 +64,7 @@ export const defaults = {
      * `env` is the name of the environment variable that holds the key.
      */
     backends: [
+        { baseURL: 'https://epicai.ru/v1', env: 'EPICAI_API_KEY' },
         { baseURL: 'https://routerai.ru/api/v1', env: 'ROUTERAI_API_KEY' },
         // The host of the batch route: the requests of a round go out as one file.
         { baseURL: 'https://api.proxyapi.ru/v1', env: 'PROXYAPI_API_KEY', supports: { batch: true } },
@@ -72,6 +73,7 @@ export const defaults = {
     ],
     /** Ordered hosts of the picture API (the same entry shape). */
     imagesBackends: [
+        { baseURL: 'https://epicai.ru/v1', env: 'EPICAI_API_KEY' },
         { baseURL: 'https://routerai.ru/api/v1', env: 'ROUTERAI_API_KEY' },
         { baseURL: 'https://api.proxyapi.ru/v1', env: 'PROXYAPI_API_KEY' },
         { baseURL: 'https://sprutdock.ru/v1', env: 'SPRUTDOCK_API_KEY' },
