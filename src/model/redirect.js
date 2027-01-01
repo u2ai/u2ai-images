@@ -45,11 +45,12 @@ function bareName(model) {
  * The built-in redirect of a model: the model that answers when this one cannot do the work
  * or the work failed.
  *
- * The Nano Banana of Google writes the document through the text route of the API; when it
- * cannot answer (the text route is unavailable, the answer carries no document or the host
- * fails), the Sunburst of OpenAI answers — it is the second model of every purpose and the
- * model that takes `output_format: svg`. The keys are the bare names: the lookup matches the
- * model with or without its vendor prefix.
+ * The Nano Banana of Google draws the document through the SVG task of the images route
+ * (or its text route where the task is missing); when it cannot answer (the route is
+ * unavailable, the answer carries no document or the host fails), the Sunburst of OpenAI
+ * answers — it is the second model of every purpose and the model that takes
+ * `output_format: svg`. The keys are the bare names: the lookup matches the model with or
+ * without its vendor prefix.
  * @type {Readonly<Record<string, string>>}
  */
 export const MODEL_REDIRECTS = Object.freeze({

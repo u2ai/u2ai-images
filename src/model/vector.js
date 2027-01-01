@@ -10,14 +10,15 @@
  *   **The redirect.** A picture model that cannot write a document (the seedream, the
  *   riverflow) is redirected to the model that writes one: the redirect of the model
  *   (`redirect.models`, the Sunburst by built-in) first, then the vector model of the
- *   house. The Nano Banana of Google writes the document itself through the text route of
- *   the API, and its redirect is the fallback when that route fails. A model the house does
- *   not know is trusted — a user who names a vector model knows what it is.
+ *   house. The Nano Banana of Google draws the document through the SVG task of the images
+ *   route (or its text route where the task is missing), and its redirect is the fallback
+ *   when that route fails. A model the house does not know is trusted — a user who names a
+ *   vector model knows what it is.
  *
  * @depends model/profiles, model/redirect
  * @usedBy commands/generate, commands/vectorize, image/vectorize, stages/vectorize,
  *          roles/processor, agent/tools
- * @exports DEFAULT_VECTOR_MODEL, VECTOR_PROMPT, canDrawDocument, vectorModelFor,
+ * @exports DEFAULT_VECTOR_MODEL, VECTOR_PROMPT, SVG_TEXT_RULES, canDrawDocument, vectorModelFor,
  *          vectorModelForRequest, vectorModelChain
  * @ai.tags model, vector
  * @ai.hint pure
@@ -42,6 +43,21 @@ import { redirectChain } from './redirect.js';
  * **Размер — как в оригинале.** Модель увеличивает маленький растр до большого холста и
  * обводит пустоту. Холст документа — те же пропорции и та же ширина, что у источника.
  */
+/**
+ * The rule for live text in an SVG document.
+ *
+ * The picture models tend to emit CSS classes without their `<style>` block or an external
+ * font import, and the document then opens with invisible or wrongly sized letters. The
+ * attributes on the `<text>` element are self-contained and open anywhere.
+ * @type {string}
+ * @exports
+ * @ai.hint pure
+ */
+export const SVG_TEXT_RULES = 'For text in the SVG: do not use CSS classes or <style> blocks '
+    + 'and do not import external fonts; set font-family="Arial, Helvetica, sans-serif", '
+    + 'font-size, font-weight, fill and letter-spacing directly as attributes on every <text> '
+    + 'element. Keep every letter of the source text complete and readable around the circle.';
+
 export const VECTOR_PROMPT = 'Draw this as a vector SVG document: the same shapes, the same '
     + 'colours, the same proportions, and no raster parts. '
     + 'The transparent background of the source stays transparent: there is no background '
@@ -50,16 +66,19 @@ export const VECTOR_PROMPT = 'Draw this as a vector SVG document: the same shape
     + 'The width, the height and the viewBox of the document are the width, the height and '
     + 'the viewBox of the source picture, in its own pixels: the drawing is not enlarged and '
     + 'not padded. '
+    + SVG_TEXT_RULES
+    + ' '
     + 'The result is an SVG file that a browser opens as it is.';
 
 /**
  * May this model draw a document?
  *
  * The house knows what the families do: the gpt-image family takes `output_format: svg`
- * (and the recraft vector family its own `image_format: svg`), the Nano Banana family writes
- * the document as text through the Responses API, while the seedream and the riverflow are
- * picture models and carry no document mode. A model the house does not know is trusted — it
- * may be a vector model of another vendor.
+ * (and the recraft vector family its own `image_format: svg`), the Nano Banana family has
+ * the SVG task of the images route (or writes the document as text where that task is
+ * missing), while the seedream and the riverflow are picture models and carry no document
+ * mode. A model the house does not know is trusted — it may be a vector model of another
+ * vendor.
  * @param {string|null|undefined} model
  * @returns {boolean}
  * @exports

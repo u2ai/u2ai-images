@@ -37,11 +37,14 @@ import {
     imageQualityValue,
     imageSources,
     isSvgRequest,
+    modelForBackend,
     normalizeVectorRatio,
     readImageSize,
     resolveImageFormat,
     sniffImage,
     svgConversionModel,
+    svgPayloads,
+    svgTaskBody,
     withSizeHint,
 } from './images.js';
 import {
@@ -107,6 +110,20 @@ const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 const SVG_TEXT_INSTRUCTIONS = 'You write SVG documents. Answer with the complete SVG document only: '
     + 'one <svg> root with a viewBox, width and height, no prose and no markdown around it, '
     + 'no <image>, no base64 and no external references. The result must open in a browser as it is written.';
+
+/**
+ * Whether a refusal is about the SVG task field of the images route (the host does not
+ * know `task` / `task_type`), not about the model or the prompt.
+ * @param {unknown} error
+ * @returns {boolean}
+ * @ai.hint pure
+ */
+function isSvgTaskFieldRefusal(error) {
+    const status = Number(error?.status ?? 0);
+    if (status !== 400 && status !== 422) return false;
+    const message = String(error?.message ?? '');
+    return /\btask_type\b|\btask\b|output_format|unknown\s+(?:parameter|field)|unsupported\s+(?:parameter|field)|invalid\s+parameter|additional\s+propert|unexpected\s+field|extra\s+field/i.test(message);
+}
 
 const defaults = Object.freeze({
     retries: 3,
@@ -735,7 +752,7 @@ export async function createClient({ config, env = process.env, signal = null, o
      * @ai.hint io
      */
     async function call(path, {
-        method = 'POST', body = null, rawBody = null, contentType = 'application/json',
+        method = 'POST', body = null, bodyFor = null, rawBody = null, contentType = 'application/json',
         kind = 'text', model = null, signal: callSignal = null, supports = null, route = null,
     } = {}) {
         const pool = poolFor(kind);
@@ -770,8 +787,15 @@ export async function createClient({ config, env = process.env, signal = null, o
         let lastError = null;
         for (const backend of chain) {
             try {
+                const chosen = typeof bodyFor === 'function' ? bodyFor(backend) : body;
+                const requestBody = chosen && typeof chosen === 'object' && !Array.isArray(chosen)
+                    && typeof chosen.model === 'string'
+                    ? { ...chosen, model: modelForBackend(backend, chosen.model) }
+                    : chosen;
+                const requestModel = requestBody && typeof requestBody === 'object'
+                    && typeof requestBody.model === 'string' ? requestBody.model : model;
                 const answer = await callBackend(backend, path, {
-                    method, body, rawBody, contentType, signal: callSignal, model,
+                    method, body: requestBody, rawBody, contentType, signal: callSignal, model: requestModel,
                 });
                 // A gateway may answer 200 with a refusal in the body: that is a refusal of this
                 // host, and the rotation goes on to the next one.
@@ -1285,6 +1309,49 @@ export async function createClient({ config, env = process.env, signal = null, o
     }
 
     /**
+     * Ask Nano Banana 3 for an SVG document through the SVG task of the images route.
+     *
+     * The image route has the dedicated SVG mode of the model: RouterAI names it `task: "svg"`
+     * and passes the source pictures in `input_references`, while EpicAI names them
+     * `task_type: "svg"` and `images`. The answer is the editable document (RouterAI adds a
+     * PNG preview next to it, which is not kept). A host without the SVG task — or a host
+     * that refuses the field by name — is asked through the text route.
+     * @param {{ model: string, prompt: string, frame?: string|null, references?: string[],
+     *   signal?: AbortSignal|null }} params
+     * @returns {Promise<{ payloads: string[], route: string, raw: object }>}
+     * @ai.hint io
+     */
+    async function svgImageOnce({ model, prompt = '', frame = null, references = [], signal: callSignal = null }) {
+        try {
+            const answer = await call('images/generations', {
+                method: 'POST',
+                body: null,
+                bodyFor: (backend) => svgTaskBody({ model, prompt, size: frame, references, backend }),
+                kind: 'images', model, signal: callSignal, supports: 'images', route: 'image-svg',
+            });
+            const failure = imageErrorFromResult(answer);
+            if (failure) throw failure;
+            const payloads = await payloadList(answer, {
+                route: 'images/generations', model, signal: callSignal,
+            });
+            const documents = svgPayloads(payloads);
+            if (!documents.length) {
+                throw new ApiError('The SVG task of the images route answered without an SVG document.', {
+                    code: 'INVALID_RESPONSE',
+                });
+            }
+            return { payloads: documents, route: 'images/generations', raw: answer };
+        } catch (error) {
+            if (!isRouteUnsupported(error) && !isSvgTaskFieldRefusal(error)) throw error;
+            announce({
+                type: 'transport.fallback',
+                reason: 'the images route has no SVG task; the document is asked through the text route',
+            });
+            return await svgTextOnce({ model, prompt, frame, references, signal: callSignal });
+        }
+    }
+
+    /**
      * Ask Nano Banana 3 for an SVG document through the text route (Responses API).
      *
      * The Nano Banana family does not take the gpt-image `output_format: svg` pair: it
@@ -1390,7 +1457,7 @@ export async function createClient({ config, env = process.env, signal = null, o
         // pictures route of the gpt-image family (`output_format: svg` + `svg.model`).
         if (isSvgRequest({ model, format }) && NANO_BANANA.test(String(model ?? ''))) {
             const frame = /^\d+\s*x\s*\d+$/i.test(String(size ?? '').trim()) ? String(size).trim() : null;
-            return await svgTextOnce({ model, prompt, frame, references, signal: callSignal });
+            return await svgImageOnce({ model, prompt, frame, references, signal: callSignal });
         }
         const body = generationBody({
             model, prompt, size, quality, n, format, background, references, resolution, sizeHint: sizeHintMode,
@@ -2258,7 +2325,7 @@ export async function createClient({ config, env = process.env, signal = null, o
                                 const frame = askedFrame
                                     ? `${askedFrame.width}x${askedFrame.height}`
                                     : attemptSize;
-                                const answer = await svgTextOnce({
+                                const answer = await svgImageOnce({
                                     model: candidate,
                                     prompt: text,
                                     frame,

@@ -20,7 +20,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { sniffImage } from '../openai/images.js';
 import { detectMagick } from './magick.js';
 import { rasterColorCount } from './raster.js';
-import { vectorModelForRequest } from '../model/vector.js';
+import { vectorModelForRequest, SVG_TEXT_RULES } from '../model/vector.js';
 
 /**
  * The prompt of the tracing, when the caller names none.
@@ -38,7 +38,8 @@ export const DEFAULT_VECTOR_PROMPT = 'Trace this picture as a vector SVG documen
     + 'no filled canvas, no shape where the source is empty — only the object itself, on '
     + 'nothing. The width, the height and the viewBox of the document are the width, the '
     + 'height and the viewBox of the source picture, in its own pixels: the drawing is not '
-    + 'enlarged and not padded.';
+    + 'enlarged and not padded. '
+    + SVG_TEXT_RULES;
 
 /**
  * Is the picture worth tracing as a vector?

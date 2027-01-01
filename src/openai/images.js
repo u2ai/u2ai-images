@@ -6,6 +6,7 @@
  * @exports IMAGE_SIZES, VECTOR_RATIOS, normalizeImageFormat, imageFormatField, resolveImageFormat,
  *          supportsTransparentBackground, backgroundValue, acceptsResponseFormat, isVectorModel,
  *          isSvgRequest, normalizeVectorRatio, svgConversionModel, extractSvgDocument, encodeMultipart,
+ *          isEpicaiBackend, modelForBackend, svgTaskBody, svgPayloads,
  *          imagePayloads, imageSources, pngHasAlphaChannel, readImageSize, sniffImage, withSizeHint,
  *          generationBody, imageTransport, imageModelFor, imageQualityValue
  * @ai.tags openai, images
@@ -347,6 +348,115 @@ export function svgConversionModel(model) {
     // `output_format: svg` + `svg.model` pair belongs to the gpt-image family only.
     if (NANO_BANANA.test(name)) return null;
     return imageFormatField(name) === 'output_format' ? { model: SVG_CONVERSION_MODEL } : null;
+}
+
+/**
+ * Map a canonical model id to the id a host uses for it.
+ *
+ * EpicAI publishes its image models with bare names (`nano-banana-3`, `gpt-image-2.6`),
+ * while the purpose lists of the house name the vendor-prefixed RouterAI ids
+ * (`google/gemini-nano-banana-3`, `openai/gpt-image-2.6-sunburst`). Text models keep their
+ * ids: only the known image aliases are mapped.
+ * @param {object|string|null} backend the backend entry or its base URL
+ * @param {string|null|undefined} model
+ * @returns {string}
+ * @exports
+ * @ai.hint pure
+ */
+export function modelForBackend(backend, model) {
+    const name = String(model ?? '').trim();
+    if (!isEpicaiBackend(backend)) return name;
+    return EPICAI_MODEL_ALIASES[name] ?? name;
+}
+
+/** The image ids of EpicAI that differ from the vendor-prefixed ids of the house. */
+const EPICAI_MODEL_ALIASES = Object.freeze({
+    'google/gemini-nano-banana-3': 'nano-banana-3',
+    'google/gemini-nano-banana-2.1': 'nano-banana-2-1',
+    'google/gemini-nano-banana-2': 'nano-banana-2',
+    'google/gemini-nano-banana-pro': 'nano-banana-pro',
+    'google/gemini-nano-banana-2-lite': 'nano-banana-2-lite',
+    'bytedance-seed/seedream-5-5': 'seedream-5-5',
+    'openai/gpt-image-2.6-sunburst': 'gpt-image-2.6',
+    'openai/gpt-image-2.6-flare': 'gpt-image-2.6',
+    'openai/gpt-image-2.5-sunburst': 'gpt-image-2-5',
+    'openai/gpt-image-2.5-flare': 'gpt-image-2-5',
+    'openai/gpt-image-2': 'gpt-image-2',
+});
+
+/**
+ * Whether the backend is the EpicAI gateway.
+ * @param {object|string|null} backend
+ * @returns {boolean}
+ * @exports
+ * @ai.hint pure
+ */
+export function isEpicaiBackend(backend) {
+    const address = typeof backend === 'string' ? backend : backend?.baseURL;
+    try {
+        const host = new URL(String(address ?? '')).hostname.toLowerCase();
+        return host === 'epicai.ru' || host.endsWith('.epicai.ru');
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The body of the SVG task of Nano Banana 3 on `/images/generations`.
+ *
+ * RouterAI names the mode `task: "svg"` and the source pictures `input_references`; EpicAI
+ * names them `task_type: "svg"` and `images` (data URIs or URLs). The answer of RouterAI
+ * carries the SVG and a PNG preview; the caller keeps the SVG document.
+ * @param {{ model: string, prompt: string, size?: string|null, references?: string[],
+ *   backend?: object|null }} params
+ * @returns {object}
+ * @exports
+ * @ai.hint pure
+ */
+export function svgTaskBody({ model, prompt, size = null, references = [], backend = null } = {}) {
+    const epicai = isEpicaiBackend(backend);
+    const body = {
+        model: modelForBackend(backend, model),
+        prompt: String(prompt ?? ''),
+    };
+    if (epicai) body.task_type = 'svg';
+    else body.task = 'svg';
+    const aspect = normalizeVectorRatio(size);
+    if (aspect) body.aspect_ratio = aspect;
+    if (Array.isArray(references) && references.length) {
+        if (epicai) {
+            body.images = references.slice(0, 14);
+        } else {
+            body.input_references = references.map((url) => ({
+                type: 'image_url',
+                image_url: { url },
+            }));
+        }
+    }
+    return body;
+}
+
+/**
+ * Keep only the base64 payloads that carry an SVG document.
+ *
+ * The SVG task of RouterAI answers with two files — the editable SVG and a PNG preview —
+ * and the preview is not the document that was asked for.
+ * @param {string[]} payloads
+ * @returns {string[]}
+ * @exports
+ * @ai.hint pure
+ */
+export function svgPayloads(payloads) {
+    const out = [];
+    for (const payload of Array.isArray(payloads) ? payloads : []) {
+        if (typeof payload !== 'string' || !payload.trim()) continue;
+        const bytes = Buffer.from(payload, 'base64');
+        const head = bytes.subarray(0, 1024).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+        if (/^<svg[\s>]/i.test(head) || (/^<\?xml/i.test(head) && /<svg[\s>]/i.test(head))) {
+            out.push(payload);
+        }
+    }
+    return out;
 }
 
 /**

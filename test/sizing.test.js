@@ -55,6 +55,8 @@ import {
     imageQualityValue,
     imageSources,
     imageTransport,
+    isEpicaiBackend,
+    modelForBackend,
     normalizeImageFormat,
     normalizeVectorRatio,
     pngHasAlphaChannel,
@@ -63,6 +65,8 @@ import {
     sniffImage,
     supportsTransparentBackground,
     svgConversionModel,
+    svgPayloads,
+    svgTaskBody,
     withSizeHint,
 } from '../src/openai/images.js';
 import { MAX_IMAGE_EDGE, MAX_IMAGE_PIXELS, MAX_IMAGE_RATIO, MIN_IMAGE_PIXELS } from '../src/model/profiles.js';
@@ -220,6 +224,22 @@ test('the payload of a request', () => {
     assert.equal(extractSvgDocument(`Here it is: ${GOOD_SVG} done.`), GOOD_SVG);
     assert.equal(extractSvgDocument('no document'), null);
     assert.equal(extractSvgDocument(`data:image/svg+xml;base64,${Buffer.from(GOOD_SVG).toString('base64')}`), GOOD_SVG);
+    // The SVG task of Nano Banana names its fields differently per host.
+    const EPICAI = 'https://epicai.ru/v1';
+    const ROUTERAI = 'https://routerai.ru/api/v1';
+    assert.equal(isEpicaiBackend(EPICAI), true);
+    assert.equal(isEpicaiBackend(ROUTERAI), false);
+    assert.equal(modelForBackend(EPICAI, 'google/gemini-nano-banana-3'), 'nano-banana-3');
+    assert.equal(modelForBackend(ROUTERAI, 'google/gemini-nano-banana-3'), 'google/gemini-nano-banana-3');
+    const ref = 'data:image/png;base64,AA==';
+    assert.deepEqual(svgTaskBody({ model: 'google/gemini-nano-banana-3', prompt: 'p', size: '816x816', references: [ref], backend: { baseURL: EPICAI } }), {
+        model: 'nano-banana-3', prompt: 'p', task_type: 'svg', aspect_ratio: '1:1', images: [ref],
+    });
+    assert.deepEqual(svgTaskBody({ model: 'google/gemini-nano-banana-3', prompt: 'p', size: '816x816', references: [ref], backend: { baseURL: ROUTERAI } }), {
+        model: 'google/gemini-nano-banana-3', prompt: 'p', task: 'svg', aspect_ratio: '1:1',
+        input_references: [{ type: 'image_url', image_url: { url: ref } }],
+    });
+    assert.deepEqual(svgPayloads([Buffer.from(GOOD_SVG).toString('base64'), TINY_PNG]), [Buffer.from(GOOD_SVG).toString('base64')]);
 });
 
 test('the body of a generation', () => {

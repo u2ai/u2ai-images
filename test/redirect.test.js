@@ -204,20 +204,15 @@ test('an operation failure is a failure another model may survive, a refused req
     ] } }), true);
 });
 
-test('a vectorization asked of the Nano Banana goes through the text route', async () => {
-    const host = await mockHost((req) => {
-        if (req.url.endsWith('/responses')) {
-            return { json: {
-                status: 'completed',
-                model: 'gemini-nano-banana-3',
-                output: [{
-                    type: 'message', role: 'assistant',
-                    content: [{ type: 'output_text', text: `\`\`\`xml\n${GOOD_SVG}\n\`\`\`` }],
-                }],
-            } };
-        }
-        return { json: { data: [{ b64_json: Buffer.from(GOOD_SVG).toString('base64') }] } };
-    });
+test('a vectorization asked of the Nano Banana goes through the SVG task of the images route', async () => {
+    const host = await mockHost(() => ({
+        json: {
+            data: [
+                { b64_json: Buffer.from(GOOD_SVG).toString('base64'), media_type: 'image/svg+xml' },
+                { b64_json: TINY_PNG, media_type: 'image/png' },
+            ],
+        },
+    }));
     const client = await createClient({ config: configFor(host.baseURL) });
     try {
         const answer = await client.images.vectorize({
@@ -225,13 +220,17 @@ test('a vectorization asked of the Nano Banana goes through the text route', asy
             prompt: 'trace this picture',
             image: { filename: 'logo.png', mime: 'image/png', bytes: Buffer.from(TINY_PNG, 'base64') },
         });
-        assert.equal(host.requests.length, 1, 'the Nano Banana is asked once, through its text route');
-        assert.match(host.requests[0].url, /\/responses$/);
+        assert.equal(host.requests.length, 1, 'the Nano Banana is asked once, through its SVG task');
+        assert.match(host.requests[0].url, /\/images\/generations$/);
         const body = JSON.parse(host.requests[0].body);
         assert.equal(body.model, NANO);
-        assert.equal(body.tools, undefined);
-        assert.ok(JSON.stringify(body.input).includes('input_image'), 'the source travels as a picture part');
+        assert.equal(body.task, 'svg');
+        assert.equal(body.task_type, undefined);
+        assert.equal(body.aspect_ratio, '1:1');
+        assert.ok(Array.isArray(body.input_references) && body.input_references.length === 1);
+        assert.match(JSON.stringify(body.input_references), /image\/png;base64/);
         assert.equal(answer.model, NANO);
+        assert.equal(answer.images.length, 1, 'the PNG preview is not kept');
         assert.equal(Buffer.from(answer.images[0].bytes).toString('utf8'), GOOD_SVG);
     } finally {
         client.close();
@@ -239,23 +238,49 @@ test('a vectorization asked of the Nano Banana goes through the text route', asy
     }
 });
 
-test('a generation of an SVG with the Nano Banana goes through the text route', async () => {
-    const host = await mockHost(() => ({ json: {
-        status: 'completed',
-        model: 'gemini-nano-banana-3',
-        output: [{
-            type: 'message', role: 'assistant',
-            content: [{ type: 'output_text', text: GOOD_SVG }],
-        }],
-    } }));
+test('a generation of an SVG with the Nano Banana goes through the SVG task', async () => {
+    const host = await mockHost(() => ({
+        json: {
+            data: [
+                { b64_json: Buffer.from(GOOD_SVG).toString('base64'), media_type: 'image/svg+xml' },
+                { b64_json: TINY_PNG, media_type: 'image/png' },
+            ],
+        },
+    }));
     const client = await createClient({ config: configFor(host.baseURL) });
     try {
         const answer = await client.images.generate({ model: NANO, prompt: 'draw a badge', format: 'svg' });
         assert.equal(host.requests.length, 1);
-        assert.match(host.requests[0].url, /\/responses$/);
+        assert.match(host.requests[0].url, /\/images\/generations$/);
         const body = JSON.parse(host.requests[0].body);
         assert.equal(body.model, NANO);
+        assert.equal(body.task, 'svg');
         assert.equal(answer.model, NANO);
+        assert.equal(answer.route, 'images/generations');
+        assert.equal(answer.images.length, 1);
+        assert.equal(Buffer.from(answer.images[0].bytes).toString('utf8'), GOOD_SVG);
+    } finally {
+        client.close();
+        await host.close();
+    }
+});
+
+test('a host without the SVG task falls back to the text route', async () => {
+    const host = await mockHost((req) => {
+        if (req.url.endsWith('/images/generations')) {
+            return { status: 400, json: { error: { message: 'Unknown parameter: task' } } };
+        }
+        return { json: {
+            status: 'completed',
+            output: [{ type: 'message', content: [{ type: 'output_text', text: GOOD_SVG }] }],
+        } };
+    });
+    const client = await createClient({ config: configFor(host.baseURL) });
+    try {
+        const answer = await client.images.generate({ model: NANO, prompt: 'draw a badge', format: 'svg' });
+        assert.deepEqual(host.requests.map((item) => item.url), ['/v1/images/generations', '/v1/responses']);
+        const body = JSON.parse(host.requests[1].body);
+        assert.equal(body.model, NANO);
         assert.equal(answer.route, 'responses');
         assert.equal(Buffer.from(answer.images[0].bytes).toString('utf8'), GOOD_SVG);
     } finally {
@@ -264,13 +289,10 @@ test('a generation of an SVG with the Nano Banana goes through the text route', 
     }
 });
 
-test('a text answer without an SVG document falls back to the Sunburst', async () => {
+test('an images answer without an SVG document falls back to the Sunburst', async () => {
     const host = await mockHost((req) => {
-        if (req.url.endsWith('/responses')) {
-            return { json: {
-                status: 'completed',
-                output: [{ type: 'message', content: [{ type: 'output_text', text: 'I cannot draw that.' }] }],
-            } };
+        if (req.url.endsWith('/images/generations')) {
+            return { json: { data: [{ b64_json: TINY_PNG, media_type: 'image/png' }] } };
         }
         return { json: { data: [{ b64_json: Buffer.from(GOOD_SVG).toString('base64') }] } };
     });
@@ -282,7 +304,7 @@ test('a text answer without an SVG document falls back to the Sunburst', async (
             image: { filename: 'logo.png', mime: 'image/png', bytes: Buffer.from(TINY_PNG, 'base64') },
         });
         assert.equal(answer.model, SUNBURST);
-        assert.deepEqual(host.requests.map((item) => item.url), ['/v1/responses', '/v1/images/edits']);
+        assert.deepEqual(host.requests.map((item) => item.url), ['/v1/images/generations', '/v1/images/edits']);
         assert.match(host.requests[1].body, /name="output_format"\r\n\r\nsvg/);
         assert.match(host.requests[1].body, /name="svg\[model\]"\r\n\r\ngpt-6\.2-sol/);
     } finally {
