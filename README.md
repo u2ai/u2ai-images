@@ -376,8 +376,8 @@ message. Nothing is paid for a frame the model would refuse.
 The configuration lives in `~/.ai-image/config.json` (`AI_IMAGE_HOME` moves the whole home
 directory). The file is created by `ai-image config init`; the fields the user is expected to
 edit are the only ones it holds — everything else stays on the defaults. The file is read as
-JSON5 through `lossless-json5` (comments, unquoted keys, trailing commas and lossless numbers
-are accepted) and written back as strict pretty JSON.
+JSON5/JSON6 through `lossless-json5` and `lossless-json6` (comments, unquoted keys, trailing
+commas, JSON6 numbers and lossless values are accepted) and written back as strict pretty JSON.
 
 The default text model is `minimax/minimax-m3.1-flash` (the roles and the AI parser talk
 through it) and the default picture model is `bytedance-seed/seedream-5-5`.
