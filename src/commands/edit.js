@@ -15,6 +15,7 @@ import { createImageSink } from '../core/sink.js';
 import { canonicalPurpose, PURPOSE_NAMES, resolvePurposeModel } from '../model/purpose.js';
 import { applyGeneratedAlphaMask, alphaFormatWarning } from '../image/alpha.js';
 import { sniffImage } from '../openai/images.js';
+import { jxlToPng } from '@u2ai/shared/media-jxl';
 import { svgToPng } from '../image/svg.js';
 import { readDesignDirection, withDesignDirection } from '../core/design.js';
 import {
@@ -48,7 +49,13 @@ async function readSource({ file, cwd, maxBytes }) {
         throw new Error(`The picture is larger than the limit of ${maxBytes} bytes: ${file}`);
     }
     const kind = sniffImage(bytes);
-    if (kind.ext !== 'svg') return { filename: path.basename(abs), mime: kind.mime, bytes };
+    const name = path.basename(abs);
+    const stem = name.slice(0, name.length - path.extname(name).length);
+    if (kind.ext === 'jxl') {
+        const png = await jxlToPng(bytes);
+        return { filename: `${stem}.png`, mime: 'image/png', bytes: png };
+    }
+    if (kind.ext !== 'svg') return { filename: name, mime: kind.mime, bytes };
 
     // The document is drawn here: ReSVG first, then the SVG side of sharp.
     const drawn = await svgToPng(bytes).catch(() => null);
@@ -56,8 +63,6 @@ async function readSource({ file, cwd, maxBytes }) {
         throw new Error(`The vector document could not be drawn: ${file}. `
             + 'The document may be broken, or the rasterizers of the machine may be missing.');
     }
-    const name = path.basename(abs);
-    const stem = name.slice(0, name.length - path.extname(name).length);
     return {
         filename: `${stem}.png`,
         mime: 'image/png',

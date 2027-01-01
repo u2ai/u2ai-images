@@ -138,20 +138,31 @@ export async function applyFilter({
     const bytes = await readFile(abs).catch(() => null);
     if (!bytes) throw new Error(`The picture is not readable: ${input}`);
 
+    const { isJxlBytes, jxlToPng } = await import('@u2ai/shared/media-jxl');
+    let work = bytes;
+    const isJxl = isJxlBytes(bytes);
+    if (isJxl) {
+        const { decodeRgba, encodeRgba } = await import('./raster.js');
+        work = await encodeRgba(await decodeRgba(bytes, engine), { format: 'png' }, engine);
+    }
     let out = null;
-    if (name === 'blur') out = await blurBytes(bytes, { radius: radius ?? 2, engine });
-    else if (name === 'sharpen') out = await sharpenBytes(bytes, { radius: radius ?? 1, amount: amount ?? 1, engine });
+    if (name === 'blur') out = await blurBytes(work, { radius: radius ?? 2, engine });
+    else if (name === 'sharpen') out = await sharpenBytes(work, { radius: radius ?? 1, amount: amount ?? 1, engine });
     else if (name === 'modulate') {
-        out = await modulateBytes(bytes, {
+        out = await modulateBytes(work, {
             brightness: brightness ?? 100,
             saturation: saturation ?? 100,
             hue: hue ?? 100,
             engine,
         });
-    } else out = await grayscaleBytes(bytes, { engine });
+    } else out = await grayscaleBytes(work, { engine });
 
     if (!out) {
         return { bytes: null, changed: false, reason: 'no local engine of the filters is available' };
+    }
+    if (isJxl) {
+        const { decodeRgba, encodeRgba } = await import('./raster.js');
+        out = await encodeRgba(await decodeRgba(out, engine), { format: 'jxl', lossless: true }, engine);
     }
     return { bytes: out, changed: true, reason: 'the picture was filtered' };
 }

@@ -41,6 +41,7 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { detectMediaMime } from '@u2ai/shared/media-image-size';
+import { isJxlBytes, jxlDecodePng } from '@u2ai/shared/media-jxl';
 import { usageError } from './common.js';
 
 /** The modes of the команды. */
@@ -73,6 +74,22 @@ export async function readPictureBytes(abs) {
  */
 export async function pictureDataUrl(abs) {
     const { bytes, mime, size } = await readPictureBytes(abs);
+    // JPEG XL is decoded to PNG before it is given to a model: providers do not take
+    // `image/jxl`, and the PNG data URL is seen without a temporary file.
+    if (isJxlBytes(bytes) || mime === 'image/jxl') {
+        const decoded = await jxlDecodePng(bytes);
+        return {
+            url: decoded.dataUrl,
+            mime: 'image/png',
+            size: decoded.png.length,
+            base64: decoded.base64,
+            sourceMime: 'image/jxl',
+            originalSize: size,
+            converted: true,
+            width: decoded.width,
+            height: decoded.height,
+        };
+    }
     const base64 = bytes.toString('base64');
     return { url: `data:${mime};base64,${base64}`, mime, size, base64 };
 }
@@ -93,16 +110,19 @@ export async function run(ctx) {
     }
 
     const abs = path.resolve(cwd, file);
+    if (mode === 'bytes') {
+        const original = await readPictureBytes(abs).catch((error) => {
+            throw usageError(`The picture ${file} is not readable: ${error?.message ?? String(error)}`);
+        });
+        renderer.line('info', `${original.mime} ${original.size} bytes`);
+        return 0;
+    }
     const picture = await pictureDataUrl(abs).catch((error) => {
         throw usageError(`The picture ${file} is not readable: ${error?.message ?? String(error)}`);
     });
 
     if (mode === 'base64') {
         renderer.line('info', picture.base64);
-        return 0;
-    }
-    if (mode === 'bytes') {
-        renderer.line('info', `${picture.mime} ${picture.size} bytes`);
         return 0;
     }
     // The data URL: её дом узнаёт и отдаст модели как картинку.

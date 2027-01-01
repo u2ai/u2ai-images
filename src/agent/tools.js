@@ -40,6 +40,7 @@ import { editSvgDocument, tidySvgAsset } from '../roles/svg-editor.js';
 import { drawSvgDocument } from '../roles/svg-drawer.js';
 import { vectorModelForRequest } from '../model/vector.js';
 import { sniffImage } from '../openai/images.js';
+import { jxlDecodePng, jxlToPng } from '@u2ai/shared/media-jxl';
 import { effortFor } from './effort.js';
 import { resolveInside } from '@u2ai/shared/access-paths';
 import { writeFileAtomic } from '@u2ai/shared/house';
@@ -50,7 +51,7 @@ import { accessFacilities, accessFacilityDescriptions } from '@u2ai/shared/facil
 import { createAccess } from '@u2ai/shared/access';
 import { assetTools } from '@u2ai/shared/assets-tools';
 import { mediaSize } from '@u2ai/shared/media-tools';
-import { mediaDecode, mediaFrames, mediaInfo } from '@u2ai/shared/media-code';
+import { mediaDecode, mediaEncode, mediaFrames, mediaInfo } from '@u2ai/shared/media-code';
 import { detectMediaMime, readAnimationInfo } from '@u2ai/shared/media-image-size';
 
 export { TOOL_NAMES, toolSpecs, enabledToolNames } from './tool-specs.js';
@@ -182,14 +183,20 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
          */
         async edit_image(args = {}) {
             const source = await abs(args.input);
-            const bytes = await readFile(source);
-            const kind = sniffImage(bytes);
+            let bytes = await readFile(source);
+            let kind = sniffImage(bytes);
+            let filename = path.basename(source);
+            if (kind.ext === 'jxl') {
+                bytes = await jxlToPng(bytes);
+                kind = { ext: 'png', mime: 'image/png' };
+                filename = `${filename.slice(0, filename.length - path.extname(filename).length)}.png`;
+            }
             const background = args.background ?? null;
             const answer = await client.images.edit({
                 model: args.model ?? config?.imageModel ?? null,
                 purpose: 'edit',
                 prompt: args.prompt ?? '',
-                files: [{ filename: path.basename(source), mime: kind.mime, bytes }],
+                files: [{ filename, mime: kind.mime, bytes }],
                 size: args.size ?? null,
                 format: args.format ?? config?.image?.format ?? 'png',
                 background,
@@ -547,6 +554,9 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
             const source = await abs(args.input);
             const bytes = await readFile(source);
             const kind = sniffImage(bytes);
+            const image = kind.ext === 'jxl'
+                ? { mime: 'image/png', dataUrl: (await jxlDecodePng(bytes)).dataUrl }
+                : { mime: kind.mime, dataUrl: `data:${kind.mime};base64,${bytes.toString('base64')}` };
             const answer = await client.responses.create({
                 model: config?.model ?? null,
                 input: [
@@ -555,7 +565,7 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                         text: args.prompt
                             ?? 'Describe this picture: what is in it, how it is composed, and what is wrong with it, if anything.',
                     },
-                    { type: 'input_image', image_url: `data:${kind.mime};base64,${bytes.toString('base64')}` },
+                    { type: 'input_image', image_url: image.dataUrl },
                 ],
                 signal,
                 // The effort of the run: the tool has no role of its own.
@@ -743,6 +753,7 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                     'media.decode': async (params = {}) => await mediaDecode(params ?? {}),
                     'media.info': async (params = {}) => await mediaInfo(params ?? {}),
                     'media.frames': async (params = {}) => await mediaFrames(params ?? {}),
+                    'media.encode': async (params = {}) => await mediaEncode(params ?? {}),
                     'assets.search': async (params = {}) => await library.asset_search(params ?? {}),
                     'assets.add': async (params = {}) => await library.asset_add(params ?? {}),
                     'assets.use': async (params = {}) => await library.asset_use(params ?? {}),
@@ -830,7 +841,8 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                     },
                     'media.decode': {
                         summary: 'Decode a picture into its pixels and answer with the bytes of them, '
-                            + 'in base64, and with the size of the picture.',
+                            + 'in base64, and with the size of the picture. JPEG XL answers with raw RGBA '
+                            + 'in bytes, PNG in png, and a ready data:image/png URL in dataUrl.',
                         arguments: {
                             image: 'The bytes of the picture, in base64.',
                             format: 'The mime type of the picture. Empty = told by the bytes.',
@@ -849,6 +861,18 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                         arguments: {
                             media: 'The bytes of the file, in base64.',
                             indexes: 'The numbers of the frames to read. Empty = every frame.',
+                        },
+                    },
+                    'media.encode': {
+                        summary: 'Encode RGBA pixels into a picture: PNG in memory or JPEG XL '
+                            + '(lossless or lossy), and answer with base64 and a data URL.',
+                        arguments: {
+                            pixels: 'The RGBA pixels, in base64.',
+                            width: 'The width of the picture.',
+                            height: 'The height of the picture.',
+                            format: 'png (default) or jxl.',
+                            quality: 'The quality tier of a lossy JPEG XL: 1..100.',
+                            lossless: 'true for exact JPEG XL (the default).',
                         },
                     },
                 },

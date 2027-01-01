@@ -178,6 +178,7 @@ export {
     mediaDecode,
     mediaInfo,
     mediaFrames,
+    mediaEncode,
     ANIMATION_FORMATS,
     animationFrames,
     animationInfo,
@@ -185,4 +186,10 @@ export {
     APNG_AVAILABLE,
     readApng,
     writeApng,
+    jxlDecode,
+    jxlDecodePng,
+    jxlEncode,
+    jxlInfo,
+    jxlPackLayers,
+    jxlComposite,
 } from './media/index.js';

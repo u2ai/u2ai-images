@@ -11,7 +11,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { decodeRgba, encodeRgba, parseColor, rasterInfo } from './raster.js';
+import { decodeRgba, encodeRgba, formatForPath, parseColor, rasterInfo } from './raster.js';
 
 /**
  * Parse a padding color: `transparent`, a named color, or `#rgb`/`#rrggbb`.
@@ -59,8 +59,8 @@ export async function padImage({
         const from = row * frame.width * 4;
         frame.data.copy(sheet.data, row * targetWidth * 4, from, from + frame.width * 4);
     }
-    const png = await encodeRgba(sheet, { format: 'png' }, engine);
     const outAbs = path.isAbsolute(output) ? output : path.join(cwd, output);
+    const png = await encodeRgba(sheet, { format: formatForPath(outAbs) }, engine);
     await mkdir(path.dirname(outAbs), { recursive: true });
     await writeFile(outAbs, png);
     return {

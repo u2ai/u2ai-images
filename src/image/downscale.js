@@ -10,7 +10,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { decodeRgba, encodeRgba, rasterInfo, rasterScale } from './raster.js';
+import { decodeRgba, encodeRgba, formatForPath, rasterInfo, rasterScale } from './raster.js';
 
 /**
  * Shrink a picture.
@@ -39,8 +39,8 @@ export async function downscaleImage({
     const scaled = targetWidth !== frame.width || targetHeight !== frame.height
         ? await rasterScale(frame, targetWidth, targetHeight, engine)
         : frame;
-    const png = await encodeRgba(scaled, { format: 'png' }, engine);
     const outAbs = path.isAbsolute(output) ? output : path.join(cwd, output);
+    const png = await encodeRgba(scaled, { format: formatForPath(outAbs) }, engine);
     await mkdir(path.dirname(outAbs), { recursive: true });
     await writeFile(outAbs, png);
     return {

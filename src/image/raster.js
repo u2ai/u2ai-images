@@ -40,12 +40,35 @@ import {
 import { aspectOf } from './aspect.js';
 import { isSvgBytes, svgToPng } from './svg.js';
 import { detectMagick } from './magick.js';
+import {
+    isJxlBytes,
+    jxlDecode,
+    jxlEncode,
+    jxlInfo,
+} from '@u2ai/shared/media-jxl';
 
 /** The longest side of a comparison cell when the caller names none. */
 export const DEFAULT_MAX_SIDE = 768;
 
+/**
+ * The format of the file a local operation writes, from the extension of the target:
+ * `.jxl` is JPEG XL, everything else is PNG (the house's local default).
+ * @param {string|null|undefined} file
+ * @param {string} [fallback='png']
+ * @returns {string}
+ * @exports
+ * @ai.hint pure
+ */
+export function formatForPath(file, fallback = 'png') {
+    const ext = path.extname(String(file ?? '')).toLowerCase();
+    if (ext === '.jxl' || ext === '.jpegxl') return 'jxl';
+    if (ext === '.jpg' || ext === '.jpeg') return 'jpeg';
+    if (ext === '.webp') return 'webp';
+    return fallback;
+}
+
 /** The formats a picture may be read from. */
-export const READABLE_EXT = /\.(png|jpe?g|webp|gif|tiff?|bmp|avif|svg)$/i;
+export const READABLE_EXT = /\.(png|jpe?g|webp|gif|tiff?|bmp|avif|jxl|svg)$/i;
 
 /**
  * The color of a padding or of a background: `transparent`, a named color, or `#rgb`/`#rrggbb`.
@@ -165,6 +188,20 @@ export function fitBox(sourceWidth, sourceHeight, cellWidth, cellHeight) {
  * @ai.hint io
  */
 export async function decodeRgba(bytes, preferred = 'auto', maxSide = null) {
+    if (isJxlBytes(bytes)) {
+        const decoded = await jxlDecode(bytes, { maxPixels: maxSide ? Math.max(4096, Number(maxSide) * 4096) : null });
+        let frame = { width: decoded.width, height: decoded.height, data: decoded.data };
+        if (maxSide && Math.max(frame.width, frame.height) > maxSide) {
+            const scale = maxSide / Math.max(frame.width, frame.height);
+            frame = await rasterScale(
+                frame,
+                Math.max(1, Math.round(frame.width * scale)),
+                Math.max(1, Math.round(frame.height * scale)),
+                preferred === 'wasm' ? 'auto' : preferred,
+            );
+        }
+        return frame;
+    }
     if (preferred !== 'canvas' && isSvgBytes(bytes)) {
         const rendered = await svgToPng(bytes, { width: maxSide, height: maxSide }).catch(() => null);
         if (rendered) return await decodeRgba(rendered.png, preferred, null);
@@ -200,7 +237,14 @@ export async function decodeRgba(bytes, preferred = 'auto', maxSide = null) {
  * @exports
  * @ai.hint io
  */
-export async function encodeRgba(frame, { format = 'png', quality = 92 } = {}, preferred = 'auto') {
+export async function encodeRgba(frame, { format = 'png', quality = 92, lossless = null } = {}, preferred = 'auto') {
+    const kind = String(format ?? 'png').trim().toLowerCase();
+    if (kind === 'jxl' || kind === 'jpegxl' || kind === 'image/jxl') {
+        return await jxlEncode(frame, {
+            lossless: lossless === null ? Number(quality) >= 100 : Boolean(lossless),
+            quality,
+        });
+    }
     if (preferred === 'wasm') {
         const wasm = await import('./magick-wasm.js');
         const bytes = await wasm.wasmEncode(frame, { format, quality });
@@ -335,6 +379,15 @@ function blit(sheet, frame, x, y) {
  */
 export async function rasterInfo(file, { cwd = process.cwd(), engine = 'auto' } = {}) {
     const bytes = await readFile(toAbs(cwd, file));
+    if (isJxlBytes(bytes)) {
+        const info = await jxlInfo(bytes);
+        return {
+            width: info?.width ?? 0,
+            height: info?.height ?? 0,
+            format: 'jxl',
+            hasAlpha: Boolean(info?.hasAlpha),
+        };
+    }
     if (engine !== 'canvas' && isSvgBytes(bytes)) {
         const rendered = await svgToPng(bytes).catch(() => null);
         if (rendered) return { width: rendered.width, height: rendered.height, format: 'svg', hasAlpha: true };
@@ -516,7 +569,7 @@ export async function rasterCrop({
         height: Math.max(1, Math.min(Math.ceil(height ?? source.height - top), source.height - top)),
     };
     const cut = cutFrame(source, box);
-    const png = await encodeRgba(cut, { format: 'png' }, engine);
+    const png = await encodeRgba(cut, { format: formatForPath(output) }, engine);
     const outAbs = toAbs(cwd, output);
     await mkdir(path.dirname(outAbs), { recursive: true });
     await writeFile(outAbs, png);
@@ -566,7 +619,7 @@ export async function rasterPatch({
         const from = row * box.width * 4;
         frame.data.copy(base.data, ((box.y + row) * base.width + box.x) * 4, from, from + box.width * 4);
     }
-    const png = await encodeRgba(base, { format: 'png' }, engine);
+    const png = await encodeRgba(base, { format: formatForPath(output) }, engine);
     const outAbs = toAbs(cwd, output);
     await mkdir(path.dirname(outAbs), { recursive: true });
     await writeFile(outAbs, png);

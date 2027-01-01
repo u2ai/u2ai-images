@@ -36,3 +36,24 @@ export {
     writeAnimation,
 } from '@u2ai/shared/media-animation';
 export { APNG_AVAILABLE, readApng, writeApng } from '@u2ai/shared/media-apng';
+export {
+    JXL_MIME,
+    JXL_EXTENSIONS,
+    isJxlBytes,
+    readJxlSize,
+    rgbaToPng,
+    jxlAvailable,
+    jxlHeader,
+    jxlInfo,
+    jxlDecode,
+    jxlDecodePng,
+    jxlToPng,
+    jxlDataUrl,
+    jxlEncode,
+    jxlEncodeAnimation,
+    jxlDecodeFrames,
+    jxlPackLayers,
+    jxlComposite,
+    jxlFrameDifference,
+    jxlXmp,
+} from '@u2ai/shared/media-jxl';

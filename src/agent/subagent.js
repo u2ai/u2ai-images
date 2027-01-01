@@ -179,6 +179,7 @@ export function createImageSpawner({
                             'media.decode',
                             'media.info',
                             'media.frames',
+                            'media.encode',
                             'assets.search',
                             'assets.add',
                             'assets.use',

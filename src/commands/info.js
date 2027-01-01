@@ -16,6 +16,7 @@ import { clearedShare, hasRealAlpha, softShare } from '../image/alpha.js';
 import { rasterIsOpaque } from '../image/raster.js';
 import { purposeModels, resolvePurposeModel } from '../model/purpose.js';
 import { detectMediaMime, readAnimationInfo } from '@u2ai/shared/media-image-size';
+import { jxlInfo } from '@u2ai/shared/media-jxl';
 import { engineOf, reportResult, usageError } from './common.js';
 
 /**
@@ -71,7 +72,14 @@ export async function run(ctx) {
     // живёт каждый.
     const bytes = await readFile(abs).catch(() => null);
     const mime = bytes ? detectMediaMime(abs, bytes) : null;
-    const animation = mime ? readAnimationInfo(bytes, mime) : null;
+    const animation = bytes && mime === 'image/jxl'
+        ? await jxlInfo(bytes).then((info) => ({
+            frames: info.frames,
+            delays: info.delays,
+            loop: info.loop,
+            duration: info.duration,
+        })).catch(() => null)
+        : (mime ? readAnimationInfo(bytes, mime) : null);
     const animated = animation && animation.frames > 1;
     const text = [
         `${rel}`,

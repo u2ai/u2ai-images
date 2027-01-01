@@ -14,6 +14,8 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { readRasterSize } from '@u2ai/shared/media-image-size';
+import { isJxlBytes } from '@u2ai/shared/media-jxl';
 import {
     DEFAULT_IMAGE_MODEL,
     GPT_IMAGE_25,
@@ -149,8 +151,10 @@ export function pngHasAlphaChannel(buffer) {
 
 /** Read a raster frame from PNG, JPEG, WebP, or GIF bytes without a raster engine. */
 export function readImageSize(buffer) {
-    if (!buffer || buffer.length < 10) return null;
+    if (!buffer || buffer.length < 2) return null;
     const b = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+    if (isJxlBytes(b)) return readRasterSize(b, 'image/jxl');
+    if (b.length < 10) return null;
     const tag = (at) => b.length >= at + 4 && String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
     const u16be = (at) => (b[at] << 8) | b[at + 1];
     const u32be = (at) => ((b[at] << 24) >>> 0) + (b[at + 1] << 16) + (b[at + 2] << 8) + b[at + 3];
@@ -204,6 +208,7 @@ export function readImageSize(buffer) {
 /** Detect common raster formats and SVG text from magic bytes. */
 export function sniffImage(buffer) {
     if (!Buffer.isBuffer(buffer)) return { ext: 'png', mime: 'image/png' };
+    if (isJxlBytes(buffer)) return { ext: 'jxl', mime: 'image/jxl' };
     if (buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return { ext: 'png', mime: 'image/png' };
     if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg' };
     if (buffer.length >= 12 && buffer.toString('latin1', 0, 4) === 'RIFF' && buffer.toString('latin1', 8, 12) === 'WEBP') return { ext: 'webp', mime: 'image/webp' };

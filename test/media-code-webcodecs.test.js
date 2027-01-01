@@ -47,7 +47,7 @@ async function hasWebcodecs() {
 }
 
 test('the facade names its operations', () => {
-    assert.deepEqual([...MEDIA_NAMES], ['decode', 'info', 'frames']);
+    assert.deepEqual([...MEDIA_NAMES], ['decode', 'info', 'frames', 'encode']);
     for (const name of MEDIA_NAMES) {
         assert.equal(typeof MEDIA_FUNCTIONS[name], 'function');
     }

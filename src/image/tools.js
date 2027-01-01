@@ -25,6 +25,7 @@ import { resolveInside } from '../core/paths.js';
 import {
     decodeRgba,
     encodeRgba,
+    formatForPath,
     rasterCompare,
     rasterCrop,
     rasterFitToFrame,
@@ -285,7 +286,7 @@ export async function resizePicture({
     const scaled = targetWidth !== frame.width || targetHeight !== frame.height
         ? await rasterScale(frame, targetWidth, targetHeight, engine)
         : frame;
-    const png = await encodeRgba(scaled, { format: 'png' }, engine);
+    const png = await encodeRgba(scaled, { format: formatForPath(output) }, engine);
     const outAbs = toAbs(cwd, output);
     await mkdir(path.dirname(outAbs), { recursive: true });
     await writeFile(outAbs, png);

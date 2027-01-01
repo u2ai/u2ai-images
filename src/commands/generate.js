@@ -16,6 +16,7 @@ import { canonicalPurpose, PURPOSE_NAMES, resolvePurposeModel } from '../model/p
 import { VECTOR_PROMPT, vectorModelForRequest } from '../model/vector.js';
 import { applyGeneratedAlphaMask, alphaFormatWarning } from '../image/alpha.js';
 import { sniffImage } from '../openai/images.js';
+import { jxlDecodePng } from '@u2ai/shared/media-jxl';
 import { readDesignDirection, withDesignDirection } from '../core/design.js';
 import {
     createCommandClient,
@@ -90,7 +91,9 @@ export async function run(ctx) {
             throw new Error(`The reference is larger than the limit of ${limit} bytes: ${options.image}`);
         }
         const kind = sniffImage(bytes);
-        references.push(`data:${kind.mime};base64,${bytes.toString('base64')}`);
+        references.push(kind.ext === 'jxl'
+            ? (await jxlDecodePng(bytes)).dataUrl
+            : `data:${kind.mime};base64,${bytes.toString('base64')}`);
     }
 
     // The mask of the area to repaint: it works together with a source picture.
@@ -108,7 +111,9 @@ export async function run(ctx) {
             throw new Error(`The mask is larger than the limit of ${limit} bytes: ${maskPath}`);
         }
         const kind = sniffImage(bytes);
-        mask = `data:${kind.mime};base64,${bytes.toString('base64')}`;
+        mask = kind.ext === 'jxl'
+            ? (await jxlDecodePng(bytes)).dataUrl
+            : `data:${kind.mime};base64,${bytes.toString('base64')}`;
     }
 
     const plan = {

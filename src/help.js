@@ -33,6 +33,7 @@ export const COMMANDS = Object.freeze([
     { name: 'filter', summary: 'The local filters of a picture: blur, sharpen, colours, grey.', usage: 'ai-image filter <file> --filter blur|sharpen|modulate|grayscale' },
     { name: 'info', summary: 'Tell what a picture is: format, frame, alpha, weight.', usage: 'ai-image info <file>' },
     { name: 'b64', summary: 'The bytes of a picture as a data URL — so a model can see it.', usage: 'ai-image b64 <file> [--as url|base64|bytes]' },
+    { name: 'jxl', summary: 'Encode, decode and inspect JPEG XL pictures (ISO/IEC 18181).', usage: 'ai-image jxl encode|decode|info <file> [--out <file>] [--lossless] [--as url|base64|bytes]' },
     { name: 'purpose', summary: 'Show the purpose map and the model each purpose resolves to.', usage: 'ai-image purpose [--list]' },
     { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>] [--reference <file>]' },
     { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|use|tag|rm|restore|purge|tags|path [args]' },
@@ -85,7 +86,8 @@ const COMMAND_NOTES = Object.freeze({
     draw: { notes: ['The drawing is JSON (a file or an inline JSON argument): `{ "width": 800, "height": 600, "shapes": [ ... ] }`.'] },
     filter: { notes: ['`--filter blur | sharpen | modulate | grayscale`; the local knobs: `--radius`, `--amount`, `--brightness`, `--saturation`, `--hue`.'] },
     info: { notes: ['Prints the format, the frame, the bytes, the alpha, the animation and the purpose of the picture.'] },
-    b64: { notes: ['`--as url` (default) prints a data URL, `--as base64` only the payload, `--as bytes` the type and the size. In `--json` the payload is in the JSON object.'] },
+    b64: { notes: ['`--as url` (default) prints a data URL, `--as base64` only the payload, `--as bytes` the type and the size. In `--json` the payload is in the JSON object.', 'A JPEG XL picture is decoded to PNG first: `image/jxl` is not accepted by model providers, and the PNG data URL is seen directly without a temporary file.'] },
+    jxl: { notes: ['`encode <file> [--out <file.jxl>] [--lossless] [--compression 92]` writes JPEG XL from any picture the raster layer reads.', '`decode <file.jxl> [--out <file.png>]` writes PNG, or with `--as url|base64|bytes` prints the PNG as a data URL/base64 without a temporary file — the way a model sees it.', '`info <file.jxl>` prints the frame, alpha and animation of the JPEG XL file.'] },
     purpose: { notes: ['Lists the purposes (decompose, generate, edit, remove_background, upscale, unrotate) and the model each resolves to.'] },
     process: { notes: ['The agentic pipeline over a task: plan, make, check, note. `--image <file>` gives the source, `--reference <file>` extra references.'] },
     assets: {
