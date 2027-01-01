@@ -31,6 +31,7 @@
 
 import { runSubAgent } from '@u2ai/subagent';
 import { createSharedBlock, sharedAvailable } from '@u2ai/shared/shared';
+import { encodeForModel } from '@u2ai/shared/model-format';
 import { IMAGE_ROLE_NAMES, IMAGES_NAMESPACE, imageNamespace, roleContract } from '../roles/contracts.js';
 import { toolSpecs } from './tool-specs.js';
 
@@ -213,7 +214,7 @@ export function createImageSpawner({
                 if (answer === null || answer === undefined) return '';
                 if (typeof answer === 'string') return answer;
                 try {
-                    return JSON.stringify(answer);
+                    return encodeForModel(answer).text;
                 } catch {
                     return String(answer);
                 }

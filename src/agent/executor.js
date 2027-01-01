@@ -24,6 +24,7 @@
  */
 
 import { toolSpecs } from './tool-specs.js';
+import { encodeForModel } from '@u2ai/shared/model-format';
 
 /**
  * The executor of the tools of the images.
@@ -52,7 +53,7 @@ export function createImageExecutor({ tools = null, config = null } = {}) {
         if (answer === null || answer === undefined) return '';
         if (typeof answer === 'string') return answer;
         try {
-            return JSON.stringify(answer);
+            return encodeForModel(answer).text;
         } catch {
             return String(answer);
         }

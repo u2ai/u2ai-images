@@ -10,6 +10,7 @@
  */
 
 import { schemaEnvelope, validateAgainst } from './schemas.js';
+import { parseFromModel } from '@u2ai/shared/model-format';
 
 /**
  * Read the JSON out of an answer of a model.
@@ -44,10 +45,11 @@ export function parseJsonAnswer(text) {
         try {
             return JSON.parse(raw.slice(start, end + 1));
         } catch {
-            return null;
+            // The answer may be in TOON or another format of the house.
         }
     }
-    return null;
+    const parsed = parseFromModel(raw);
+    return parsed.ok && parsed.value && typeof parsed.value === 'object' ? parsed.value : null;
 }
 
 /**

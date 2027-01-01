@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { parseFromModel } from '@u2ai/shared/model-format';
 import { createImageSpawner, imageRoleNames, imageSubagentNote } from '../src/agent/subagent.js';
 import { createImageExecutor } from '../src/agent/executor.js';
 import { IMAGES_NAMESPACE, IMAGE_ROLES } from '../src/roles/contracts.js';
@@ -38,11 +39,13 @@ test('the note of the hand-over says what the sub-agent is', () => {
     assert.equal(imageSubagentNote([]), '');
 });
 
-test('the executor answers with the JSON of the object of the tool', async () => {
+test('the executor answers with the data of the object of the tool in the format of the model', async () => {
     const executor = createImageExecutor({ tools: toolsOf() });
     const answer = await executor.execute('generate_image', { prompt: 'a fox' });
     assert.equal(typeof answer, 'string');
-    const data = JSON.parse(answer);
+    const parsed = parseFromModel(answer);
+    assert.equal(parsed.ok, true, parsed.error ?? '');
+    const data = parsed.value;
     assert.deepEqual(data.files, ['.ai/assets/fox.png']);
     assert.equal(data.model, 'm');
 });

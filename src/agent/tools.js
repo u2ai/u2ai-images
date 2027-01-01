@@ -823,11 +823,12 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 // **Закон трёх попыток.** Провал программы чинит модель: дом спрашивает
                 // её узким запросом и запускает починенную программу снова.
                 repair: client?.responses?.create
-                    ? async ({ code, reason, output, error, attempt }) => await repairProgram({
+                    ? async ({ code, language, reason, output, error, attempt }) => await repairProgram({
                         client,
                         model: null,
                         effort: null,
                         code,
+                        language,
                         reason,
                         output,
                         error,
