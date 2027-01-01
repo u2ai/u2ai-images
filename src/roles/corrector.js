@@ -189,8 +189,11 @@ export function decideRetry({ issues = [], plan = null, source = null, attempt =
         changes.size = `${source.width}x${source.height}`;
     }
     if (kinds.has('alpha')) {
+        // The local contour/flat/key modes do not cut a photograph out: a missing
+        // transparency is answered by the model's mask, not by another local mode.
         const alphaMode = plan?.alphaMode ?? 'auto';
-        changes.alphaMode = alphaMode === 'auto' ? 'key' : alphaMode === 'key' ? 'mask' : 'auto';
+        changes.alphaMode = ['contour', 'flat', 'key'].includes(alphaMode) ? 'mask' : 'mask';
+        if (alphaMode === 'mask') changes.model = changes.model ?? 'fallback';
     }
     if (kinds.has('artifact') || kinds.has('content')) {
         changes.model = 'fallback';

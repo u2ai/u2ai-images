@@ -42,7 +42,8 @@ Decide:
 - pad — the canvas to extend the source to (width, height, color), or null. Never scale the source to fit a canvas: extend it to the right and to the bottom, and keep the content at its own scale at the canvas origin (0,0).
 - vectorize — whether the result has to become an SVG document. Only for a flat mark, a logo or an icon; never for a photograph.
 
-Inspect every attached image before deciding the strategy. Source images are the actual inputs to process; visual reference images guide the requested appearance but do not replace the source. When a design brief or reference images are provided, treat them as visual guidance. Follow DESIGN.md for the style and use the attached image(s) directly; do not require measurements or call a measurer.
+    'Inspect every attached image before deciding the strategy. Source images are the actual inputs to process; visual reference images guide the requested appearance but do not replace the source. When a design brief or reference images are provided, treat them as visual guidance. Follow DESIGN.md for the style and use the attached image(s) directly; do not require measurements or call a measurer.
+- For a crop that holds overlapping objects or lettering (a piece over text, a corner of the board), the cut-out is an edit with a prompt that names exactly what has to be removed and where it is and background transparent; do not choose the local contour/flat/key alpha modes for a photograph.
 When a source or visual reference image is attached, set reuse to null: the run has to process the attached image (crop, trim, remove the background, vectorize as the task asks), never replace it with an asset from the shared library. A library asset may answer only a pure generation task with no attached source or reference image.
 
 Answer with the strategy alone. Do not generate anything.`;

@@ -177,13 +177,14 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
         /**
          * Change a picture with a prompt.
          * @param {{ input: string, prompt: string, output?: string, model?: string|null,
-         *   size?: string|null, format?: string|null }} args
+         *   size?: string|null, format?: string|null, background?: string|null }} args
          * @returns {Promise<object>}
          */
         async edit_image(args = {}) {
             const source = await abs(args.input);
             const bytes = await readFile(source);
             const kind = sniffImage(bytes);
+            const background = args.background ?? null;
             const answer = await client.images.edit({
                 model: args.model ?? config?.imageModel ?? null,
                 purpose: 'edit',
@@ -191,6 +192,7 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 files: [{ filename: path.basename(source), mime: kind.mime, bytes }],
                 size: args.size ?? null,
                 format: args.format ?? config?.image?.format ?? 'png',
+                background,
                 signal,
             });
             const files = [];
@@ -204,6 +206,18 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                 const { mkdir } = await import('node:fs/promises');
                 await mkdir(path.dirname(target), { recursive: true });
                 await writeFileAtomic(target, out);
+                // The CLI builds the alpha after a transparent edit when the model answered
+                // with an opaque picture: the same guarantee is kept by the tool.
+                if (String(background ?? '').toLowerCase() === 'transparent') {
+                    await applyGeneratedAlphaMask({
+                        client,
+                        config,
+                        file: target,
+                        signal,
+                        model: answer.model ?? args.model ?? null,
+                        prompt: args.prompt ?? null,
+                    });
+                }
                 files.push(rel(target));
             }
             return { files, model: answer.model ?? null, route: answer.route ?? null };
@@ -323,20 +337,38 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
 
         /**
          * Build a real alpha channel for a picture.
-         * @param {{ input: string, output?: string, mode?: string }} args
+         * @param {{ input: string, output?: string, mode?: string, subject?: string|null,
+         *   prompt?: string|null, model?: string|null, attempts?: number|null }} args
          * @returns {Promise<object>}
          */
         async alpha_image(args = {}) {
             const input = await abs(args.input);
             const output = args.output ? await abs(args.output, { forWrite: true }) : input;
+            if (output !== input) {
+                const { copyFile, mkdir } = await import('node:fs/promises');
+                await mkdir(path.dirname(output), { recursive: true });
+                await copyFile(input, output);
+            }
+            const attempts = Number.isSafeInteger(Number(args.attempts)) && Number(args.attempts) > 0
+                ? Number(args.attempts)
+                : 1;
             const result = await applyGeneratedAlphaMask({
                 client,
                 config,
                 file: output,
                 signal,
+                model: args.model ?? null,
                 alphaMode: args.mode ?? config?.image?.alphaMode ?? 'auto',
+                subject: args.subject ?? null,
+                prompt: args.prompt ?? null,
+                attempts,
             });
-            return { file: rel(output), changed: result.changed, reason: result.reason };
+            return {
+                file: rel(output),
+                changed: result.changed,
+                reason: result.reason,
+                ...(result.model ? { model: result.model } : {}),
+            };
         },
 
         /**

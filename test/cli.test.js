@@ -92,6 +92,19 @@ test('the parser reads the subject of the cut-out', () => {
     assert.equal(options.subject, 'chess bishop');
 });
 
+test('the parser reads the prompt of the cut-out', () => {
+    const options = parseArgv([
+        'background', 'a.png',
+        '--prompt', 'remove background and remaining letters, remove chessboard from right-bottom corner',
+    ]);
+    assert.equal(options.command, 'background');
+    assert.match(options.prompt, /remove background/);
+    assert.equal(parseArgv(['background', 'a.png']).prompt, null);
+    const edit = parseArgv(['edit', 'a.png', 'remove background and chess piece from left-top corner', '--background', 'transparent']);
+    assert.equal(edit.prompt, null, 'the edit prompt stays a positional argument');
+    assert.deepEqual(edit.positionals, ['a.png', 'remove background and chess piece from left-top corner']);
+});
+
 test('the parser reads the number of the attempts of the cut-out', () => {
     const options = parseArgv(['background', 'a.png', '--attempts', '5']);
     assert.equal(options.attempts, '5');

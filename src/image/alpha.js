@@ -500,21 +500,24 @@ export function alphaFormatWarning(file) {
  * median of their alpha is the cut-out the attempts agree on.
  * @param {{ client: object, config?: object|null, base: string, abs: string, cwd: string,
  *   signal?: AbortSignal, model?: string|null, engine?: string, totalPixels?: number,
- *   attempts?: number }} options
+ *   attempts?: number, prompt?: string|null }} options
  * @returns {Promise<{ applied: boolean, error?: Error, model?: string|null, verdict?: object,
  *   attempts?: number }>}
  * @ai.hint io
  */
 async function modelAlphaPass({ client, config, base, abs, cwd, signal, model, engine, totalPixels,
-    subject = null, attempts = 1, resolution = null }) {
+    subject = null, attempts = 1, resolution = null, prompt = null }) {
     const rounds = Number.isSafeInteger(attempts) && attempts > 0 ? attempts : 1;
     const usable = [];
     let lastError = null;
     let lastVerdict = null;
     let modelUsed = null;
+    // An explicit prompt names what has to go (the background, the overlapping letters, the
+    // neighbour object); the generic cut-out prompt cannot know what a screenshot crop holds.
+    const asked = String(prompt ?? '').trim() || cutoutPrompt(subject);
     for (let round = 0; round < rounds; round += 1) {
         const answer = await askModel({
-            client, config, file: base, prompt: cutoutPrompt(subject), signal, model, background: 'transparent',
+            client, config, file: base, prompt: asked, signal, model, background: 'transparent',
             resolution,
         });
         if (!isRaster(answer)) {
@@ -578,7 +581,7 @@ async function modelAlphaPass({ client, config, base, abs, cwd, signal, model, e
  * them lost comes back. The CLI asks once by default.
  * @param {{ client?: object|null, config?: object|null, file: string, signal?: AbortSignal,
  *   model?: string|null, alphaSource?: string|null, feather?: number,
- *   alphaMode?: string, subject?: string|null, attempts?: number }} options
+ *   alphaMode?: string, subject?: string|null, attempts?: number, prompt?: string|null }} options
  * @returns {Promise<{ changed: boolean, reason: string, model?: string|null,
  *   source?: string|null, softEdge?: boolean, attempts?: number, error?: Error }>}
  * @exports
@@ -596,6 +599,7 @@ export async function applyGeneratedAlphaMask({
     subject = null,
     attempts = 1,
     resolution = null,
+    prompt = null,
 } = {}) {
     const mode = String(alphaMode || 'auto').toLowerCase();
     if (mode === 'off') return { changed: false, reason: 'off' };
@@ -636,7 +640,7 @@ export async function applyGeneratedAlphaMask({
         for (const candidate of alphaModels({ config, model })) {
             const result = await modelAlphaPass({
                 client, config, base, abs, cwd, signal, model: candidate, engine, totalPixels, subject,
-                attempts, resolution,
+                attempts, resolution, prompt,
             });
             if (result.applied) {
                 return {

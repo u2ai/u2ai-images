@@ -26,8 +26,8 @@ export const COMMANDS = Object.freeze([
     { name: 'enhance', summary: 'Enlarge a picture with the model: more detail, same picture.', usage: 'ai-image enhance <file> [--scale <n>]' },
     { name: 'trim', summary: 'Cut the uniform or transparent edges off.', usage: 'ai-image trim <file> [--fuzz <n>]' },
     { name: 'split', summary: 'Cut a picture into a grid of tiles.', usage: 'ai-image split <file> --rows <n> --cols <n>' },
-    { name: 'alpha', summary: 'Build a real alpha channel for a picture.', usage: 'ai-image alpha <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--attempts <n>]' },
-    { name: 'background', summary: 'Remove the background of a picture.', usage: 'ai-image background <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--attempts <n>]' },
+    { name: 'alpha', summary: 'Build a real alpha channel for a picture.', usage: 'ai-image alpha <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--prompt <text>] [--attempts <n>]' },
+    { name: 'background', summary: 'Remove the background of a picture.', usage: 'ai-image background <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--prompt <text>] [--attempts <n>]' },
     { name: 'compare', summary: 'Compare pictures: a sheet and a difference map.', usage: 'ai-image compare <file> <file> [--mode sheet|difference|both]' },
     { name: 'draw', summary: 'Draw a picture locally: shapes and text, without a model.', usage: 'ai-image draw <drawing.json>' },
     { name: 'filter', summary: 'The local filters of a picture: blur, sharpen, colours, grey.', usage: 'ai-image filter <file> --filter blur|sharpen|modulate|grayscale' },
@@ -47,7 +47,6 @@ export const COMMANDS = Object.freeze([
  * @type {Readonly<Record<string, { notes: string[], flags?: string[] }>>}
  */
 const COMMAND_NOTES = Object.freeze({
-    background: { notes: ['`--trim` removes transparent margins after a successful cutout; without it the original canvas is kept. Use it for tightly bounded assets, not when the original alignment is needed.'] },
     generate: {
         notes: [
             'The prompt comes from the arguments or from stdin (a pipe).',
@@ -59,6 +58,8 @@ const COMMAND_NOTES = Object.freeze({
         notes: [
             'The first positional is the source picture; the prompt follows it.',
             '`--reference <file>` adds another reference picture (repeatable); `--purpose remove_background` cuts the subject out.',
+            'For a cut-out from a crop with overlapping objects or lettering: name every unwanted thing and where it is, add `--background transparent` and pick a model with native alpha (`google/gemini-nano-banana-3` or `bytedance-seed/seedream-5-5`). Example: `ai-image edit board-crop.png "remove background from image and chess piece from left-top corner" --background transparent --image-model google/gemini-nano-banana-3 --out assets/images/chessboard.png`.',
+            'Then run `ai-image trim <file> --transparent-only --out <file>` when the transparent margins must be cut off, and check the result with `view_image`.',
         ],
     },
     vectorize: { notes: ['A raster picture becomes an SVG document. Without `--out` the SVG lies next to the source (`<name>.svg`).'] },
@@ -78,8 +79,8 @@ const COMMAND_NOTES = Object.freeze({
     enhance: { notes: ['`--scale <n>` is how many times bigger the model is asked to draw (2 by default).'] },
     trim: { notes: ['`--fuzz <0-255>` is the tolerance of the edge; `--transparent-only` trims only transparent pixels.'] },
     split: { notes: ['`--rows` and `--cols`; without `--out` the tiles are written next to the source (`<name>-tiles/`).'] },
-    alpha: { notes: ['`--alpha-mode auto|mask|contour|flat|key|off`, `--subject "<object>"` to keep, `--attempts <n>` paid model attempts.'] },
-    background: { notes: ['Same flags as `alpha`; the result is a PNG with a transparent background (`<name>-background.png`).'] },
+    alpha: { notes: ['`--alpha-mode auto|mask|contour|flat|key|off`, `--subject "<object>"` to keep, `--prompt "<text>"` to name what has to go, `--attempts <n>` paid model attempts.', 'For a photographic crop with overlapping objects or letters, use `ai-image edit <crop> "<what to remove>" --background transparent --image-model <model>` — the local `contour`/`flat`/`key` modes leave halos and plates there.'] },
+    background: { notes: ['Same flags as `alpha`; the result is a PNG with a transparent background (`<name>-background.png`).', '`--trim` removes transparent margins after a successful cutout; without it the original canvas is kept. Use it for tightly bounded assets, not when the original alignment is needed.', '`--subject "<object>"` names what has to stay; `--prompt "<text>"` names exactly what has to go (the background, overlapping letters, a neighbour object).', 'For a crop with overlapping objects or lettering, use `ai-image edit <crop> "<what to remove>" --background transparent --image-model <model> --out <file.png>` instead of the local `contour`/`flat`/`key` modes: the local modes only work on a flat background.'] },
     compare: { notes: ['`--mode sheet | difference | both`, `--layout row | column | grid`, `--labels`, `--gap`, `--frame`.'] },
     draw: { notes: ['The drawing is JSON (a file or an inline JSON argument): `{ "width": 800, "height": 600, "shapes": [ ... ] }`.'] },
     filter: { notes: ['`--filter blur | sharpen | modulate | grayscale`; the local knobs: `--radius`, `--amount`, `--brightness`, `--saturation`, `--hue`.'] },
@@ -187,6 +188,12 @@ Background removal:
   asked for a transparent background and the alpha of the answer is the answer. The mode auto
   takes the native alpha of the picture first, then asks the model, and falls back to the
   local contour.
+  For a crop that holds more than one object (overlapping lettering, a neighbour piece, a
+  board fragment), name exactly what has to go in a prompt and use the edit route:
+    ai-image edit <crop> "remove background and <unwanted objects and where they are>" \
+      --background transparent --image-model google/gemini-nano-banana-3 --out <file.png>
+  The local contour/flat/key modes only work on a flat background; do not loop on them when
+  a photographic crop leaves a plate or a halo.
 
 Generation options:
   -m, --model <name>    Model override.
@@ -305,12 +312,15 @@ Examples:
   ai-image generate "a red bicycle leaning on a wall" --size 1024x1024
   ai-image edit photo.png "make the sky stormy" --purpose edit
   ai-image edit photo.png "remove uncertain objects and remove background" --background transparent
+  ai-image edit board-crop.png "remove background from image and chess piece from left-top corner" --background transparent --image-model google/gemini-nano-banana-3 --out assets/images/chessboard.png
+  ai-image edit piece-crop.png "remove background from image and remaining/partials (of) letters, remove chessboard from right-bottom corner" --background transparent --image-model bytedance-seed/seedream-5-5 --out assets/images/chess-piece.png
   ai-image crop photo.png --x 10 --y 20 --width 640 --height 480 --out cut.png
   ai-image trim photo.png --transparent-only --out tight.png
   ai-image fit photo.png --width 1200 --height 800 --mode cover
   ai-image enhance photo.png --scale 2                a bigger picture with more detail
   ai-image background logo.png --out logo-cut.png
   ai-image background bishop.png --subject "chess bishop" --out bishop.png
+  ai-image background piece.png --prompt "remove background and remaining letters, remove chessboard from right-bottom corner" --image-model bytedance-seed/seedream-5-5 --out piece.png
   ai-image compare before.png after.png --mode both --labels
   ai-image filter photo.png --filter blur --radius 3     a local filter, no model is paid
   ai-image draw drawing.json                            shapes and text, drawn locally

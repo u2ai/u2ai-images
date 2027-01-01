@@ -299,6 +299,44 @@ test('the prompt of the cut-out names the subject when it is given', () => {
     assert.match(named, /fragment of a neighbouring object/);
 });
 
+test('an explicit prompt is sent to the cut-out model', async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, 'a.png');
+    await writeFile(file, await solidPng(64, 64, { r: 10, g: 10, b: 10, a: 255 }));
+    const cutout = Buffer.alloc(64 * 64 * 4);
+    for (let y = 0; y < 64; y += 1) {
+        for (let x = 0; x < 64; x += 1) {
+            const at = (y * 64 + x) * 4;
+            cutout[at] = 10;
+            cutout[at + 1] = 10;
+            cutout[at + 2] = 10;
+            cutout[at + 3] = x >= 16 && x < 48 && y >= 16 && y < 48 ? 255 : 0;
+        }
+    }
+    let askedPrompt = '';
+    const client = {
+        images: {
+            async edit(params) {
+                askedPrompt = params.prompt;
+                return {
+                    model: params.model,
+                    images: [{ bytes: await encodeRgba({ width: 64, height: 64, data: cutout }, { format: 'png' }) }],
+                };
+            },
+        },
+    };
+    const prompt = 'remove background from image and remaining/partials (of) letters, remove chessboard from right-bottom corner';
+    const result = await applyGeneratedAlphaMask({
+        client,
+        config: cloneDefaults(),
+        file,
+        alphaMode: 'mask',
+        prompt,
+    });
+    assert.equal(result.changed, true);
+    assert.equal(askedPrompt, prompt);
+});
+
 test('an unusable first model answer falls back locally without another paid model pass', async () => {
     const dir = await tempDir();
     const file = path.join(dir, 'a.png');

@@ -36,6 +36,8 @@ export async function run(ctx) {
     const mode = String(options.alphaMode ?? config?.image?.alphaMode ?? 'auto').trim().toLowerCase();
     // The subject is what the model has to keep: the name of the object of the picture.
     const subject = String(options.subject ?? '').trim() || null;
+    // The explicit prompt names what has to go when the crop holds overlapping objects/letters.
+    const prompt = String(options.prompt ?? '').trim() || null;
     // An explicit value sets the number of model attempts. Otherwise the cut-out is asked once:
     // every additional attempt is a paid image request.
     const asked = Number.parseInt(String(options.attempts ?? '').trim(), 10);
@@ -51,6 +53,7 @@ export async function run(ctx) {
         mode,
         attempts,
         ...(subject ? { subject } : {}),
+        ...(prompt ? { prompt } : {}),
     };
     if (options.dryRun) return reportPlan({ options, renderer }, plan);
 
@@ -74,6 +77,7 @@ export async function run(ctx) {
             subject,
             attempts,
             resolution: options.resolution ?? config?.image?.resolution ?? null,
+            prompt,
         });
         if (!result.changed && result.reason !== 'already') {
             throw new Error(`The alpha channel was not built: ${result.reason}${result.error?.message ? `: ${result.error.message}` : ''}. The output was not replaced.`);

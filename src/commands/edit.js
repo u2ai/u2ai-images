@@ -208,6 +208,9 @@ export async function run(ctx) {
                     config,
                     file: saved.file,
                     model: answer.model,
+                    // The edit prompt names the unwanted objects and letters: the mask pass
+                    // gets the same prompt instead of a generic cut-out prompt.
+                    prompt,
                 });
                 alpha.push({ file: saved.file, changed: built.changed, reason: built.reason });
                 if (!built.changed && built.reason !== 'already') {

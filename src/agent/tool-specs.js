@@ -61,16 +61,23 @@ const OWN_TOOL_SPECS = Object.freeze({
     edit_image: {
         configKey: 'image_edit',
         description: 'Change a picture with a prompt. The source keeps its frame and its content '
-            + 'unless the prompt says otherwise.',
+            + 'unless the prompt says otherwise. For a cut-out from a crop with overlapping objects '
+            + 'or lettering, use a prompt that names every unwanted thing and where it is, with '
+            + '`background: "transparent"` — for example "remove background from image and chess piece '
+            + 'from left-top corner" or "remove background from image and remaining/partials (of) letters, '
+            + 'remove chessboard from right-bottom corner" — and a model with native alpha '
+            + '(`google/gemini-nano-banana-3` or `bytedance-seed/seedream-5-5`). Then trim the '
+            + 'transparent margins and look at the result with `view_image`.',
         parameters: {
             type: 'object',
             properties: {
                 input: str('Path of the source picture, relative to the working directory.'),
-                prompt: str('What has to change.'),
+                prompt: str('What has to change. For a cut-out name exactly what to remove and where it is.'),
                 output: str('Path of the written file, relative to the working directory.'),
-                model: str('The model of the picture. Empty = the model of the run.'),
+                model: str('The model of the picture. Empty = the model of the run; use google/gemini-nano-banana-3 or bytedance-seed/seedream-5-5 for transparency.'),
                 size: str('The frame of the picture, WIDTHxHEIGHT.'),
                 format: str('The format of the file: png | jpeg | webp.'),
+                background: str('The background of the picture: auto | opaque | transparent. Use transparent for a cut-out.'),
             },
             required: ['input', 'prompt'],
             additionalProperties: false,
@@ -159,13 +166,21 @@ const OWN_TOOL_SPECS = Object.freeze({
     },
     alpha_image: {
         configKey: 'image_alpha',
-        description: 'Build a real alpha channel for a picture.',
+        description: 'Build a real alpha channel for a picture. The model modes (auto/mask) cut the '
+            + 'subject out with native transparency; the local modes (contour/flat/key) work only on a '
+            + 'flat uniform background and leave a plate or a halo on a photographic crop with '
+            + 'overlapping text/objects. For such a crop use `edit_image` with `background: "transparent"` '
+            + 'and a prompt naming what to remove (the background, the letters, the neighbour object).',
         parameters: {
             type: 'object',
             properties: {
                 input: str('Path of the source picture.'),
                 output: str('Path of the written file. Empty = the source itself.'),
                 mode: str('How the alpha channel is built: auto | mask | contour | flat | key | off.'),
+                subject: str('What the cut-out has to keep: the name of the object.'),
+                prompt: str('What has to go: the background, overlapping letters, a neighbour object.'),
+                model: str('The model of the cut-out. Empty = the model of the purpose.'),
+                attempts: int('Paid model attempts. Default 1.'),
             },
             required: ['input'],
             additionalProperties: false,

@@ -437,7 +437,14 @@ test('the decision of the retry follows the trouble', () => {
         plan: { alphaMode: 'auto' },
         attempt: 1,
     });
-    assert.equal(alpha.changes.alphaMode, 'key');
+    assert.equal(alpha.changes.alphaMode, 'mask', 'the alpha retry uses the model mask, not a local mode');
+    const afterMask = decideRetry({
+        issues: [{ kind: 'alpha', detail: 'opaque' }],
+        plan: { alphaMode: 'mask' },
+        attempt: 1,
+    });
+    assert.equal(afterMask.changes.alphaMode, 'mask');
+    assert.equal(afterMask.changes.model, 'fallback');
     const last = decideRetry({
         issues: [{ kind: 'frame', detail: 'wrong' }],
         source: { width: 100, height: 50 },

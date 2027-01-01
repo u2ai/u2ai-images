@@ -203,6 +203,9 @@ export async function processAssets({
             file: processed.file,
             signal,
             alphaMode: plan?.alphaMode ?? 'auto',
+            // The task names the unwanted objects and letters: the mask pass gets the same
+            // prompt instead of a generic cut-out prompt that would keep them.
+            prompt: task,
         });
         if (built.changed) {
             notes.push(`the transparency was built (${built.reason}).`);
