@@ -11,6 +11,7 @@
 
 import { schemaEnvelope, validateAgainst } from './schemas.js';
 import { parseFromModel } from '@u2ai/shared/model-format';
+import { parseData } from '@u2ai/shared/formats';
 
 /**
  * Read the JSON out of an answer of a model.
@@ -26,15 +27,20 @@ import { parseFromModel } from '@u2ai/shared/model-format';
 export function parseJsonAnswer(text) {
     const raw = String(text ?? '').trim();
     if (!raw) return null;
+    const json = (candidate) => {
+        const parsed = parseData(candidate, { formats: ['json'] });
+        if (!parsed.ok) throw new Error(parsed.error ?? 'the answer is not JSON');
+        return parsed.value;
+    };
     try {
-        return JSON.parse(raw);
+        return json(raw);
     } catch {
         // The answer may be fenced.
     }
     const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
     if (fenced) {
         try {
-            return JSON.parse(fenced[1].trim());
+            return json(fenced[1].trim());
         } catch {
             // The answer may hold the JSON among the prose.
         }
@@ -43,7 +49,7 @@ export function parseJsonAnswer(text) {
     const end = raw.lastIndexOf('}');
     if (start >= 0 && end > start) {
         try {
-            return JSON.parse(raw.slice(start, end + 1));
+            return json(raw.slice(start, end + 1));
         } catch {
             // The answer may be in TOON or another format of the house.
         }

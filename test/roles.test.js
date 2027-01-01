@@ -142,6 +142,7 @@ test('a broken answer of a role is named', () => {
 test('the answer of a model is read out of a fence', () => {
     assert.deepEqual(parseJsonAnswer('```json\n{"a":1}\n```'), { a: 1 });
     assert.deepEqual(parseJsonAnswer('Here it is: {"a":2} done'), { a: 2 });
+    assert.equal(parseJsonAnswer('{"id":9007199254740993}').id, 9007199254740993n);
     assert.equal(parseJsonAnswer('no json here'), null);
 });
 
