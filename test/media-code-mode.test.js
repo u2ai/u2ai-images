@@ -100,5 +100,5 @@ test('a facility the host does not have is refused', async () => {
         },
     });
     assert.equal(report.ok, true);
-    assert.match(report.value.caught, /no facility|not available/i);
+    assert.match(report.value.caught, /no facility|not available|no operation/i);
 });

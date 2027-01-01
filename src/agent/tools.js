@@ -840,9 +840,10 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                         },
                     },
                     'media.decode': {
-                        summary: 'Decode a picture into its pixels and answer with the bytes of them, '
-                            + 'in base64, and with the size of the picture. JPEG XL answers with raw RGBA '
-                            + 'in bytes, PNG in png, and a ready data:image/png URL in dataUrl.',
+                        summary: 'Decode a picture into its pixels and answer with raw RGBA in `bytes` '
+                            + '(base64), plus `png` and a ready `dataUrl` (data:image/png;base64,...) '
+                            + 'that the model sees as a picture. JPEG XL, GIF, WebP, APNG and still '
+                            + 'images are supported.',
                         arguments: {
                             image: 'The bytes of the picture, in base64.',
                             format: 'The mime type of the picture. Empty = told by the bytes.',
@@ -856,8 +857,10 @@ export function createImageTools({ client, config = null, cwd = process.cwd(), s
                         },
                     },
                     'media.frames': {
-                        summary: 'The frames of an animation: their number, their delays and the pixels '
-                            + 'of the asked ones. Every frame answers with its bytes in base64.',
+                        summary: 'The frames of an animation (GIF, WebP, APNG, animated JPEG XL): their '
+                            + 'number, delays and the asked frames. Every frame answers with its pixels '
+                            + 'in `bytes`, a PNG in `png` and a ready `dataUrl` (data:image/png;base64,...) '
+                            + 'to return so the model sees the frame. Empty indexes = every frame.',
                         arguments: {
                             media: 'The bytes of the file, in base64.',
                             indexes: 'The numbers of the frames to read. Empty = every frame.',

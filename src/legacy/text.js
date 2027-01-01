@@ -59,6 +59,12 @@ export const TEXT_MODEL_PROFILES = Object.freeze({
         ceiling: 'xhigh',
         efforts: ['low', 'medium', 'high', 'xhigh'],
     }, 
+    'openai/gpt-6.3-astra': {
+        window: 800_000,
+        maxOutput: 16_000,
+        ceiling: 'xhigh',
+        efforts: ['low', 'medium', 'high', 'xhigh'],
+    },
     'openai/gpt-6.2-sol': {
         window: 800_000,
         maxOutput: 16_000,

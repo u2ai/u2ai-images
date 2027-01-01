@@ -69,6 +69,8 @@ stays the same (`--json` prints one json object per line on stdout).
 | `alpha` | Build a real alpha channel for a picture. |
 | `background` | Remove the background of a picture. |
 | `compare` | Compare pictures: a sheet and a difference map. |
+| `compose` | Blend pictures on one canvas or join them side by side (`row`, `column`, `grid`), with fit, resize, extend, gap, anchors and blend modes. |
+| `jxl` | Encode, decode, inspect, pack and extract layers of JPEG XL pictures. |
 | `assets` | The library of the assets of the house: add a file, find one, take one out. |
 | `info` | Tell what a picture is: format, frame, alpha, weight. |
 | `b64` | The bytes of a picture as a data URL — the way a model can see it. |
@@ -106,6 +108,15 @@ ai-image split sheet.png --rows 3 --cols 2 --out tiles
 # a comparison sheet and a difference map
 ai-image compare before.png after.png --mode both --labels
 
+# compose: blend an overlay with a blend mode, or join pictures side by side
+ai-image compose base.png overlay.png --layout blend --blend multiply --opacity 60 --out blended.png
+ai-image compose a.png b.png c.png --layout row --fit contain --width 640 --height 480 --gap 16 --color white --out row.png
+ai-image compose base.png overlay.png --layout blend --size 1600x900 --extend --anchor top-left --out canvas.png
+
+# JPEG XL layers: pack a base + layers, then extract them
+ai-image jxl pack base.png layer-a.png layer-b.png --out layered.jxl
+ai-image jxl layers layered.jxl --out extracted-layers --format png
+
 # a decorative layer: a CSS rule or a standalone SVG
 ai-image decorate "a ribbon banner" --kind css
 
@@ -121,6 +132,41 @@ Without `--out`, a local command writes a derived file next to the source and ne
 it (`photo-fit-contain.png`, `photo-trim.png`, `photo-pad.png`, …). `alpha` and `background`
 copy the source to the derived PNG first, so the original stays untouched. `decorate` writes
 `styles/decor/<name>.css` or `assets/decor/<name>.svg`.
+
+## The compositor: compose
+
+`ai-image compose <base> <other>...` works locally, without a model:
+
+- `--layout blend` (default, aliases `overlay`/`stack`) places the pictures on one canvas. The
+  first picture is the base; every next picture is an overlay. `--blend` names a mode or a
+  comma list (one per overlay): `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`,
+  `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `add`,
+  `subtract`, `average`, `negation`, `hue`, `saturation`, `color`, `luminosity` (aliases such
+  as `source-over`, `plus`, `minus` are accepted). `--opacity` is `0..100`, also a comma list.
+- `--layout row | column | grid` places the pictures side by side, stacked, or in a grid
+  (`--cols`); `--gap` is the spacing and `--color` fills the background/gaps.
+- `--fit none | contain | cover | fill` resizes inputs into `--width x --height` (a cell in
+  layouts, the overlay/canvas frame in blend). Without `--fit`, an explicit frame defaults to
+  `contain`; otherwise pictures keep their natural size.
+- `--size WxH` sets the output canvas; `--extend` grows it to fit all content (otherwise
+  overflow is clipped). `--anchor` places pictures (`center` by default; `top-left`, `top`,
+  `top-right`, `left`, `right`, `bottom-left`, `bottom`, `bottom-right`).
+- The output format follows the extension of `--out` (`.png`, `.jpg`, `.webp`, `.jxl`).
+
+```bash
+ai-image compose base.png overlay.png --blend screen --opacity 70 --out blended.png
+ai-image compose a.png b.png c.png --layout row --fit contain --width 640 --height 480 --gap 16 --color white --out row.png
+ai-image compose a.png b.png --layout blend --size 1600x900 --extend --anchor top-left --out canvas.png
+```
+
+## JPEG XL layers: pack and extract
+
+`ai-image jxl pack <base> <layer>... --out layered.jxl` packs the base as the full canvas and
+the rest as native blended layers. The packed file carries the individual layer frames in a
+private container box (`u2la`), so `ai-image jxl layers layered.jxl --out dir` extracts them
+exactly again (`00-base.png`, `NN-<name>.png`; `--format jxl` writes JPEG XL layers instead).
+A layered file without embedded layer data falls back to the manifest files next to it (a
+decomposer delivery) or writes the composite frame and warns.
 
 ## The library of the assets
 

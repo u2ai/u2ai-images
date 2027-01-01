@@ -29,11 +29,12 @@ export const COMMANDS = Object.freeze([
     { name: 'alpha', summary: 'Build a real alpha channel for a picture.', usage: 'ai-image alpha <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--prompt <text>] [--attempts <n>]' },
     { name: 'background', summary: 'Remove the background of a picture.', usage: 'ai-image background <file> [--alpha-mode auto|mask|contour|flat|key|off] [--subject <text>] [--prompt <text>] [--attempts <n>]' },
     { name: 'compare', summary: 'Compare pictures: a sheet and a difference map.', usage: 'ai-image compare <file> <file> [--mode sheet|difference|both]' },
+    { name: 'compose', summary: 'Compose pictures: blend them on one canvas or place them side by side.', usage: 'ai-image compose <file> <file>... [--layout blend|row|column|grid] [--blend <mode>] [--out <file>]' },
     { name: 'draw', summary: 'Draw a picture locally: shapes and text, without a model.', usage: 'ai-image draw <drawing.json>' },
     { name: 'filter', summary: 'The local filters of a picture: blur, sharpen, colours, grey.', usage: 'ai-image filter <file> --filter blur|sharpen|modulate|grayscale' },
     { name: 'info', summary: 'Tell what a picture is: format, frame, alpha, weight.', usage: 'ai-image info <file>' },
     { name: 'b64', summary: 'The bytes of a picture as a data URL — so a model can see it.', usage: 'ai-image b64 <file> [--as url|base64|bytes]' },
-    { name: 'jxl', summary: 'Encode, decode and inspect JPEG XL pictures (ISO/IEC 18181).', usage: 'ai-image jxl encode|decode|info <file> [--out <file>] [--lossless] [--as url|base64|bytes]' },
+    { name: 'jxl', summary: 'Encode, decode, inspect and pack/extract layers of JPEG XL pictures (ISO/IEC 18181).', usage: 'ai-image jxl encode|decode|info|layers|pack <file> [--out <file|dir>] [--lossless] [--as url|base64|bytes]' },
     { name: 'purpose', summary: 'Show the purpose map and the model each purpose resolves to.', usage: 'ai-image purpose [--list]' },
     { name: 'process', summary: 'Run the agentic pipeline over a task.', usage: 'ai-image process "<task>" [--image <file>] [--reference <file>]' },
     { name: 'assets', summary: 'The library of the assets: add a file, find one, remove one.', usage: 'ai-image assets add|list|search|show|use|tag|rm|restore|purge|tags|path [args]' },
@@ -83,11 +84,27 @@ const COMMAND_NOTES = Object.freeze({
     alpha: { notes: ['`--alpha-mode auto|mask|contour|flat|key|off`, `--subject "<object>"` to keep, `--prompt "<text>"` to name what has to go, `--attempts <n>` paid model attempts.', 'For a photographic crop with overlapping objects or letters, use `ai-image edit <crop> "<what to remove>" --background transparent --image-model <model>` — the local `contour`/`flat`/`key` modes leave halos and plates there.'] },
     background: { notes: ['Same flags as `alpha`; the result is a PNG with a transparent background (`<name>-background.png`).', '`--trim` removes transparent margins after a successful cutout; without it the original canvas is kept. Use it for tightly bounded assets, not when the original alignment is needed.', '`--subject "<object>"` names what has to stay; `--prompt "<text>"` names exactly what has to go (the background, overlapping letters, a neighbour object).', 'For a crop with overlapping objects or lettering, use `ai-image edit <crop> "<what to remove>" --background transparent --image-model <model> --out <file.png>` instead of the local `contour`/`flat`/`key` modes: the local modes only work on a flat background.'] },
     compare: { notes: ['`--mode sheet | difference | both`, `--layout row | column | grid`, `--labels`, `--gap`, `--frame`.'] },
+    compose: {
+        notes: [
+            'Layouts: `blend` (default, overlay on one canvas), `row` (side by side), `column` (stacked), `grid` (with `--cols`).',
+            'Blend modes: normal, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion, add, subtract, average, negation, hue, saturation, color, luminosity. A comma list maps one mode per overlay (the last repeats).',
+            '`--opacity <n[,n]>` is 0..100 per overlay; `--fit none|contain|cover|fill` resizes inputs into `--width x --height` (a cell in layouts, the overlay/canvas frame in blend); `--size WxH` is the output canvas; `--extend` grows the canvas to fit all content; `--anchor` places images (`center`, `top-left`, `top-right`, `bottom-left`, `bottom-right`, `top`, `bottom`, `left`, `right`); `--color` is the background or gap colour; `--gap` and `--cols` shape the layout.',
+            'Examples: `ai-image compose base.png overlay.png --blend multiply --opacity 60 --out blend.png`; `ai-image compose a.png b.png c.png --layout row --fit contain --width 640 --height 480 --gap 16 --color white --out row.png`; `ai-image compose a.png b.png --layout blend --size 1600x900 --extend --anchor top-left --out canvas.png`.',
+        ],
+    },
     draw: { notes: ['The drawing is JSON (a file or an inline JSON argument): `{ "width": 800, "height": 600, "shapes": [ ... ] }`.'] },
     filter: { notes: ['`--filter blur | sharpen | modulate | grayscale`; the local knobs: `--radius`, `--amount`, `--brightness`, `--saturation`, `--hue`.'] },
     info: { notes: ['Prints the format, the frame, the bytes, the alpha, the animation and the purpose of the picture.'] },
     b64: { notes: ['`--as url` (default) prints a data URL, `--as base64` only the payload, `--as bytes` the type and the size. In `--json` the payload is in the JSON object.', 'A JPEG XL picture is decoded to PNG first: `image/jxl` is not accepted by model providers, and the PNG data URL is seen directly without a temporary file.'] },
-    jxl: { notes: ['`encode <file> [--out <file.jxl>] [--lossless] [--compression 92]` writes JPEG XL from any picture the raster layer reads.', '`decode <file.jxl> [--out <file.png>]` writes PNG, or with `--as url|base64|bytes` prints the PNG as a data URL/base64 without a temporary file — the way a model sees it.', '`info <file.jxl>` prints the frame, alpha and animation of the JPEG XL file.'] },
+    jxl: {
+        notes: [
+            '`encode <file> [--out <file.jxl>] [--lossless] [--compression 92]` writes JPEG XL from any picture the raster layer reads.',
+            '`decode <file.jxl> [--out <file.png>]` writes PNG, or with `--as url|base64|bytes` prints the PNG as a data URL/base64 without a temporary file — the way a model sees it.',
+            '`info <file.jxl>` prints the frame, alpha and animation of the JPEG XL file.',
+            '`layers <file.jxl> [--out <dir>] [--format png|jxl]` extracts the layers of a layered JPEG XL (the embedded layer frames of a packed file; `00-base` plus `NN-<name>` layers). A layered file without embedded layer data writes its composite frame and says so.',
+            '`pack <base> <layer>... [--out <file.jxl>]` packs pictures into one layered JPEG XL with the base as the canvas and the rest as blended layers; the layer data travels with the file so `layers` can extract it later.',
+        ],
+    },
     purpose: { notes: ['Lists the purposes (decompose, generate, edit, remove_background, upscale, unrotate) and the model each resolves to.'] },
     process: { notes: ['The agentic pipeline over a task: plan, make, check, note. `--image <file>` gives the source, `--reference <file>` extra references.'] },
     assets: {
@@ -241,7 +258,16 @@ Local options:
       --trim            Cut the uniform or transparent edges off.
       --fuzz <n>        How far a color may differ and still be the same edge (0-255).
       --transparent-only  Trim only the transparent edges.
-      --rows <n> --cols <n>  Grid of the split.
+      --rows <n> --cols <n>  Grid of the split or of the compose grid.
+      --fit <name>      Fit of a composed picture into its frame or cell: none | contain | cover | fill.
+      --blend <mode>    Blend mode of compose: normal | multiply | screen | overlay | darken | lighten |
+                        color-dodge | color-burn | hard-light | soft-light | difference | exclusion |
+                        add | subtract | average | negation | hue | saturation | color | luminosity
+                        (a comma list maps one mode per overlay).
+      --opacity <n>     Opacity of compose overlays, 0..100 (a comma list maps one per overlay).
+      --anchor <name>   Anchor of a composed picture: center | top | bottom | left | right |
+                        top-left | top-right | bottom-left | bottom-right.
+      --extend          Grow the compose canvas to fit all content (and the requested size).
       --mode <name>     Mode of the command: compare (sheet|difference|both), fit (contain|cover|fill,
                         the default), alpha (auto|mask|contour|flat|key|off) or assets use
                         (path|url|base64|bytes). Not the mode of the text work — use --direct
@@ -254,7 +280,7 @@ Local options:
                            Everything else goes away, the fragments of the neighbours too.
       --attempts <n>      How many times the model is asked for the cut-out (1 by default).
                            Extra attempts are paid requests; their answers are combined.
-      --layout <name>   Layout of the comparison: row | column | grid.
+      --layout <name>   Layout of compare or compose: row | column | grid (compose also blend).
       --frame <shape>   Frame of the comparison: 16:9, 2.39:1, 800x600.
       --gap <n>         The gap between the cells of the comparison.
       --labels          Write the name of every picture on the sheet.

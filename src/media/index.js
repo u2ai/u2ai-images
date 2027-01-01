@@ -53,6 +53,7 @@ export {
     jxlEncodeAnimation,
     jxlDecodeFrames,
     jxlPackLayers,
+    jxlExtractLayers,
     jxlComposite,
     jxlFrameDifference,
     jxlXmp,

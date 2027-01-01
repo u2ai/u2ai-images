@@ -191,5 +191,6 @@ export {
     jxlEncode,
     jxlInfo,
     jxlPackLayers,
+    jxlExtractLayers,
     jxlComposite,
 } from './media/index.js';

@@ -32,6 +32,7 @@ export const MODEL_FALLBACKS = Object.freeze({
     'gpt-6.1-sol': 'openai/gpt-6.1-sol',
     'gpt-6-luna-decisions': 'openai/gpt-6-luna-decisions',
     'gpt-6-astra': 'openai/gpt-6-astra',
+    'gpt-6.3-astra': 'openai/gpt-6.3-astra',
 });
 
 /**

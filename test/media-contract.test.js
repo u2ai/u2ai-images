@@ -89,9 +89,10 @@ test('the facade of the media is a facade of plain data', async () => {
     // The facade names its operations and holds no native handle.
     assert.match(text, /MEDIA_NAMES/);
     assert.match(text, /MEDIA_FUNCTIONS/);
-    // **В коде нет нативных классов.** Заголовок про них говорит (почему нативного
-    // пути пока нет), но сам фасад их не трогает: он работает плоскими данными.
+    // **Нативные объекты не выходят из фасада.** Декодер видео внутри работает с
+    // `VideoDecoder`, но наружу отдаёт только плоские данные: base64, размеры, PNG и
+    // data URL. Кадр (`VideoFrame`) и энкодер (`VideoEncoder`) фасаду не нужны.
     const code = bodyOf(text);
-    assert.doesNotMatch(code, /VideoFrame|VideoEncoder|VideoDecoder/);
+    assert.doesNotMatch(code, /VideoFrame|VideoEncoder/);
     assert.match(code, /base64/);
 });
