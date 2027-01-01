@@ -23,7 +23,7 @@
  * @ai.hint pure
  */
 
-import { ApiError } from '@u2ai/shared/openai-errors';
+import { ApiError, isModelRefusal } from '@u2ai/shared/openai-errors';
 
 /**
  * The kinds of a refusal.
@@ -114,12 +114,13 @@ export function classifyFailure(error) {
     } else if (status === 402 || apiCode === 'insufficient_quota' || apiCode === 'billing_hard_limit_reached'
         || NO_CREDIT.test(message)) {
         kind = FAILURE.NO_CREDIT;
-    } else if (status === 401 || status === 403 || UNAUTHORIZED.test(message)) {
-        kind = FAILURE.UNAUTHORIZED;
-    } else if (apiCode === 'model_not_found'
+    } else if (isModelRefusal(error)
+        || apiCode === 'model_not_found'
         || (/\bmodel\b/i.test(message) && MODEL_MISSING.test(message))
         || MODEL_REFUSED.test(message)) {
         kind = FAILURE.MODEL;
+    } else if (status === 401 || status === 403 || UNAUTHORIZED.test(message)) {
+        kind = FAILURE.UNAUTHORIZED;
     } else if (MODEL_LIMIT_WORDS.test(message)) {
         kind = FAILURE.MODEL_LIMIT;
     } else if (status === 404 || status === 405 || status === 501 || ROUTE_MISSING.test(message)) {

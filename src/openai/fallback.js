@@ -10,6 +10,7 @@
  * @ai.hint keep
  */
 
+import { isModelRefusal } from '@u2ai/shared/openai-errors';
 import { fallbackChain, fallbackModels, withModelFallback } from '../model/fallback.js';
 import { isImageSizeError } from '../image/sizing.js';
 import { FAILURE, MODEL_LIMIT_WORDS, attemptsOf } from './rotation.js';
@@ -44,7 +45,8 @@ export function isRouteUnsupported(error) {
     if (error?.code === 'ROUTE_UNAVAILABLE') return true;
     const message = String(error?.message ?? '');
     // A refusal that names a model is about the model, not about the route.
-    if (/\bmodel\b/i.test(message)) return false;
+    if (isModelRefusal(error)) return false;
+    if (/\bmodel\b/i.test(message) || /модел/i.test(message)) return false;
     // A refusal about the money or about a limit of one model is not about the route either:
     // the route works, and the answer of the fallback route would only hide the real reason.
     if (MODEL_LIMIT_WORDS.test(message)) return false;
@@ -106,9 +108,10 @@ export function isModelUnknown(error) {
     }
     if (error?.code === 'MODEL_NOT_FOUND') return true;
     if (error?.apiCode === 'model_not_found') return true;
+    if (isModelRefusal(error)) return true;
     const message = String(error?.message ?? '');
-    if (!/model/i.test(message)) return false;
-    return /not\s+found|does\s+not\s+exist|unknown|unavailable|no\s+such|no\s+model|not\s+supported/i.test(message);
+    if (!/\bmodel\b/i.test(message) && !/модел/i.test(message)) return false;
+    return /not\s+found|does\s+not\s+exist|unknown|unavailable|no\s+such|no\s+model|not\s+supported|не\s+найден|недоступ|не\s+существ/i.test(message);
 }
 
 /** The kinds of a refusal that another model may survive: the operation failed, not the request. */

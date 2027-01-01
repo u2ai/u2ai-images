@@ -353,10 +353,12 @@ export function svgConversionModel(model) {
 /**
  * Map a canonical model id to the id a host uses for it.
  *
- * EpicAI publishes its image models with bare names (`nano-banana-3`, `gpt-image-2.6`),
- * while the purpose lists of the house name the vendor-prefixed RouterAI ids
- * (`google/gemini-nano-banana-3`, `openai/gpt-image-2.6-sunburst`). Text models keep their
- * ids: only the known image aliases are mapped.
+ * EpicAI publishes its image models with bare names (`nano-banana-3`, `gpt-image-2.6`)
+ * and the GPT family under bare names too (`gpt-6.1-terra`), while the house names the
+ * vendor-prefixed RouterAI ids (`google/gemini-nano-banana-3`,
+ * `openai/gpt-image-2.6-sunburst`, `openai/gpt-6.1-terra`). The known image aliases are
+ * mapped first, and any other `openai/...` id loses its vendor on EpicAI. Other vendors
+ * keep their ids: only the `openai/` prefix is rewritten there.
  * @param {object|string|null} backend the backend entry or its base URL
  * @param {string|null|undefined} model
  * @returns {string}
@@ -366,7 +368,11 @@ export function svgConversionModel(model) {
 export function modelForBackend(backend, model) {
     const name = String(model ?? '').trim();
     if (!isEpicaiBackend(backend)) return name;
-    return EPICAI_MODEL_ALIASES[name] ?? name;
+    if (EPICAI_MODEL_ALIASES[name]) return EPICAI_MODEL_ALIASES[name];
+    // EpicAI publishes the openai models under bare names (`gpt-6.1-terra`,
+    // `gpt-image-2.6`): a prefixed `openai/...` id of the house loses the vendor there.
+    if (name.startsWith('openai/')) return name.slice('openai/'.length);
+    return name;
 }
 
 /** The image ids of EpicAI that differ from the vendor-prefixed ids of the house. */

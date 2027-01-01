@@ -231,6 +231,9 @@ test('the payload of a request', () => {
     assert.equal(isEpicaiBackend(ROUTERAI), false);
     assert.equal(modelForBackend(EPICAI, 'google/gemini-nano-banana-3'), 'nano-banana-3');
     assert.equal(modelForBackend(ROUTERAI, 'google/gemini-nano-banana-3'), 'google/gemini-nano-banana-3');
+    // EpicAI publishes the openai models under bare names: the vendor prefix goes away.
+    assert.equal(modelForBackend(EPICAI, 'openai/gpt-6.1-terra'), 'gpt-6.1-terra');
+    assert.equal(modelForBackend(ROUTERAI, 'openai/gpt-6.1-terra'), 'openai/gpt-6.1-terra');
     const ref = 'data:image/png;base64,AA==';
     assert.deepEqual(svgTaskBody({ model: 'google/gemini-nano-banana-3', prompt: 'p', size: '816x816', references: [ref], backend: { baseURL: EPICAI } }), {
         model: 'nano-banana-3', prompt: 'p', task_type: 'svg', aspect_ratio: '1:1', images: [ref],

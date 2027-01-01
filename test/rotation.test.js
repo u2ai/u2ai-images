@@ -64,6 +64,10 @@ test('a refusal is classified by what it says', () => {
     assert.equal(classifyFailure({ status: 400, message: 'Insufficient balance' }).kind, FAILURE.NO_CREDIT);
     assert.equal(classifyFailure({ status: 401, message: 'Invalid API key' }).kind, FAILURE.UNAUTHORIZED);
     assert.equal(classifyFailure({ status: 404, message: 'model not found' }).kind, FAILURE.MODEL);
+    // A gateway may name the missing model only in Russian.
+    assert.equal(classifyFailure({ status: 404, message: 'Запрошенная модель не найдена' }).kind, FAILURE.MODEL);
+    assert.equal(classifyFailure({ status: 404, param: 'model', apiCode: 'model_not_found', message: 'Запрошенная модель не найдена' }).kind, FAILURE.MODEL);
+    assert.equal(isModelUnknown({ status: 404, message: 'Запрошенная модель не найдена' }), true);
     assert.equal(classifyFailure({ status: 404, message: 'not found in this api' }).kind, FAILURE.ROUTE);
     assert.equal(classifyFailure({ status: 429, message: 'too many requests' }).kind, FAILURE.RATE);
     assert.equal(classifyFailure({ status: 500, message: 'boom' }).kind, FAILURE.SERVER);
