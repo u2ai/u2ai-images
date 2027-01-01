@@ -44,6 +44,9 @@ test('the tools find an asset, put one in and take one out', async () => {
         assert.equal(found.count, 1);
         assert.equal(found.assets[0].name, 'logo-blue');
         assert.ok(found.assets[0].path);
+        // The provenance of the asset travels with it: the library is shared by projects.
+        assert.equal(found.assets[0].source, file);
+        assert.ok(found.assets[0].createdAt);
 
         const used = await tools.asset_use({ name: 'logo-blue' });
         assert.equal(used.mode, 'path');

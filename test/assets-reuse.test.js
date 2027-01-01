@@ -139,6 +139,72 @@ test('the asset of the library is copied into the project', async () => {
     }
 });
 
+test('a task with an attached source does not take an asset of the library', async () => {
+    const { root, home, dir } = await tempLibrary();
+    try {
+        const { client, calls } = countingClient();
+        const found = await findInLibrary({
+            config: { assets: { home } },
+            task: 'a fox badge',
+            cwd: root,
+            sources: ['landing.png'],
+        });
+        assert.equal(found, null, 'the source is the input, not an old asset');
+        const planned = await planStrategy({
+            client,
+            config: { assets: { home }, model: 'a-model' },
+            task: 'a fox badge for the landing page',
+            sources: ['landing.png'],
+            cwd: root,
+        });
+        assert.equal(planned.source, 'model');
+        assert.equal(planned.strategy.reuse, null);
+        assert.equal(calls(), 1, 'the model decides how to process the source');
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('a task with a visual reference does not take an asset of the library', async () => {
+    const { root, home, dir } = await tempLibrary();
+    try {
+        const { client, calls } = countingClient();
+        const planned = await planStrategy({
+            client,
+            config: { assets: { home }, model: 'a-model' },
+            task: 'a fox badge for the landing page',
+            references: ['landing.png'],
+            cwd: root,
+        });
+        assert.equal(planned.source, 'model');
+        assert.equal(planned.strategy.reuse, null);
+        assert.equal(calls(), 1);
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('the reuse of the library is refused when the task has an attached picture', async () => {
+    const { root, home, dir } = await tempLibrary();
+    try {
+        const found = await findInLibrary({
+            config: { assets: { home } },
+            task: 'a fox badge',
+            cwd: root,
+        });
+        assert.ok(found);
+        const reused = await reuseFromLibrary({
+            config: { assets: { home } },
+            plan: { reuse: found },
+            sources: ['landing.png'],
+            cwd: root,
+        });
+        assert.equal(reused, null);
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
 test('a library that is switched off is not asked', async () => {
     const { root, home, dir } = await tempLibrary();
     try {

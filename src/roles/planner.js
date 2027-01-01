@@ -43,6 +43,7 @@ Decide:
 - vectorize — whether the result has to become an SVG document. Only for a flat mark, a logo or an icon; never for a photograph.
 
 Inspect every attached image before deciding the strategy. Source images are the actual inputs to process; visual reference images guide the requested appearance but do not replace the source. When a design brief or reference images are provided, treat them as visual guidance. Follow DESIGN.md for the style and use the attached image(s) directly; do not require measurements or call a measurer.
+When a source or visual reference image is attached, set reuse to null: the run has to process the attached image (crop, trim, remove the background, vectorize as the task asks), never replace it with an asset from the shared library. A library asset may answer only a pure generation task with no attached source or reference image.
 
 Answer with the strategy alone. Do not generate anything.`;
 
@@ -174,11 +175,21 @@ export function libraryWords(task) {
  * taken: the library is the house of the assets, and the assets there are the ones that
  * were made on purpose.
  *
- * @param {{ config?: object|null, task?: string, cwd?: string }} request
+ * **A task with an attached source or reference image never takes a library asset.** The
+ * attached picture is the input of the run: the words of the task ("chess board",
+ * "landing", "logo") are just as likely to match an old picture of another project as the
+ * one the run has to cut from the reference. A library asset answers only a pure generation
+ * task with no attached image.
+ *
+ * @param {{ config?: object|null, task?: string, cwd?: string, sources?: string[],
+ *   references?: string[] }} request
  * @returns {Promise<{ name: string, path: string }|null>} the asset, or null
  */
-export async function findInLibrary({ config = null, task = '', cwd = process.cwd() } = {}) {
+export async function findInLibrary({
+    config = null, task = '', cwd = process.cwd(), sources = [], references = [],
+} = {}) {
     if (config?.assets?.enabled === false) return null;
+    if (sources.length || references.length) return null;
     const words = libraryWords(task);
     if (!words.length) return null;
     const { assetTools } = await import('@u2ai/shared/assets-tools');
@@ -213,11 +224,13 @@ export async function planStrategy({
 }) {
     const fallback = defaultStrategy(config);
 
-    // **The library comes first, and it is free.** The library of the assets of the house is
-    // shared by every system, and an asset that is already there is not drawn again: the run
-    // that draws it anew pays for a picture that already exists. So the library is asked
-    // before the model — and when it answers, the model is not asked at all.
-    const reused = await findInLibrary({ config, task, cwd });
+    // **The library comes first, and it is free — but only for a pure generation.** The
+    // library of the assets of the house is shared by every system, and an asset that is
+    // already there is not drawn again. When a source or a reference picture is attached,
+    // the run has to work on that picture: an old asset of the library with a matching
+    // word must not replace the picture of the task.
+    const hasAttachments = sources.length > 0 || references.length > 0;
+    const reused = hasAttachments ? null : await findInLibrary({ config, task, cwd, sources, references });
     if (reused) {
         return {
             strategy: { ...fallback, reuse: reused },
@@ -262,8 +275,12 @@ export async function planStrategy({
         if (!answer.data) {
             return { strategy: fallback, source: 'default', errors: answer.errors };
         }
+        const strategy = normalizeStrategy(answer.data, config);
+        // An attached source or reference is the input: the plan may not stand in for it
+        // with an asset of the library.
+        if (hasAttachments) strategy.reuse = null;
         return {
-            strategy: normalizeStrategy(answer.data, config),
+            strategy,
             source: 'model',
             errors: answer.valid ? [] : answer.errors,
         };

@@ -84,16 +84,20 @@ export function assetUse(plan, kind) {
  *   project says where the file came from.
  *
  * @param {{ config?: object|null, plan?: object, cwd?: string, outputDir?: string|null,
- *   signal?: AbortSignal|null }} request
+ *   sources?: string[], references?: string[], signal?: AbortSignal|null }} request
  * @returns {Promise<{ summary: string, note: string, assets: object[], files: string[] }|null>}
  * @exports
  * @ai.hint io
  */
 export async function reuseFromLibrary({
     config = null, plan = {}, cwd = process.cwd(), outputDir = null, signal = null,
+    sources = [], references = [],
 } = {}) {
     const wanted = plan?.reuse;
     if (!wanted?.path || !wanted?.name) return null;
+    // The attached picture is the input of the task: an asset of the shared library must
+    // not stand in for the picture that has to be processed.
+    if (sources.length || references.length) return null;
     signal?.throwIfAborted();
 
     const { assetTools } = await import('@u2ai/shared/assets-tools');
@@ -148,9 +152,10 @@ export async function processAssets({
     const assets = [];
     const files = [];
 
-    // 0. The library of the house: when the asset of the library answers the task, the run
-    // takes it and nobody is paid for a picture that exists already.
-    const reused = await reuseFromLibrary({ config, plan, cwd, outputDir, signal });
+    // 0. The library of the house: when the asset of the library answers a pure generation
+    // task, the run takes it and nobody is paid for a picture that exists already. An
+    // attached source or reference is processed instead.
+    const reused = await reuseFromLibrary({ config, plan, cwd, outputDir, signal, sources, references });
     if (reused) {
         notes.push(reused.note);
         return {
