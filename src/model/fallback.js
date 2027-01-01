@@ -24,6 +24,8 @@ export const MODEL_FALLBACKS = Object.freeze({
     'gpt-image-2.6': 'openai/gpt-image-2.6',
     'gpt-image-2.6-flare': 'openai/gpt-image-2.6-flare',
     'gpt-image-2.6-sunburst': 'openai/gpt-image-2.6-sunburst',
+    'gpt-image-3': 'openai/gpt-image-3',
+    'gpt-image-3.0': 'openai/gpt-image-3.0',
 
     // the text models of the parser and the agent roles, bare -> prefixed
     'gpt-6-luna': 'openai/gpt-6-luna',

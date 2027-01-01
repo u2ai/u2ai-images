@@ -591,12 +591,12 @@ and wrong costs the whole request.
 
 | Knob | Field of the API | Who takes it |
 |---|---|---|
-| `--quality` | `quality` | `gpt-image-2.5`, `gpt-image-2.6` (`auto`, `low`, `medium`, `high`, `xhigh`, `max`), `nano-banana` (`auto`, `low`, `medium`, `high`) |
+| `--quality` | `quality` | `gpt-image-2.5`, `gpt-image-2.6`, `gpt-image-3` (`auto`, `low`, `medium`, `high`, `xhigh`, `max`), `nano-banana` (`auto`, `low`, `medium`, `high`) |
 | `--resolution` | `resolution` | `seedream` (`1K`, `1.5K`, `2K`), `riverflow` (`1K`, `2K`, `4K`), `nano-banana` (`1K`, `2K`, `4K`, `8K`) |
 | `--size` | `size` | every family with a free frame; a shape (`16:9`) becomes `aspect_ratio` |
 | `--seed` | `seed` | `seedream`, `flux`, `qwen-image`, `krea`, `hy-image` |
-| `--compression` | `output_compression` | `gpt-image-2.6` (a jpeg or a webp, 0..100) |
-| `--frames`, `--frame-duration` | `frame_count`, `frame_duration_ms` | `gpt-image-2.6` (a GIF, 2..16 frames, 20..2000 ms) |
+| `--compression` | `output_compression` | `gpt-image-2.6`, `gpt-image-3` (a jpeg or a webp, 0..100) |
+| `--frames`, `--frame-duration` | `frame_count`, `frame_duration_ms` | `gpt-image-2.6`, `gpt-image-3` and `gpt-image-3.0` (a GIF, 2..16 frames, 20..2000 ms) |
 | `--mask` | `mask` | `gpt-image-*`, `nano-banana` (a PNG with an alpha channel; it needs a source picture) |
 
 The quality is pulled down to the ladder of the model, the tier is pulled down to the menu of

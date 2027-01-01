@@ -70,6 +70,30 @@ test('Nano Banana 3 draws and edits the way the two families do it', () => {
     assert.deepEqual(nano.qualities, ['auto', 'low', 'medium', 'high']);
 });
 
+test('the future gpt-image-3 family carries animation and layer decomposition', () => {
+    for (const name of ['openai/gpt-image-3', 'gpt-image-3', 'openai/gpt-image-3.0', 'gpt-image-3-sunburst']) {
+        const profile = imageModelProfile(name);
+        assert.equal(profile.gif, true, `${name}: animated GIF`);
+        assert.equal(profile.layerDecomposition, true, `${name}: layer decomposition`);
+        assert.equal(profile.vector, true, `${name}: vector document`);
+        assert.equal(profile.mask, true, `${name}: mask`);
+        assert.equal(profile.maxImages, 10, `${name}: ten pictures in one request`);
+        assert.equal(imageModelFamily(name), 'gpt-image-3', `${name}: family`);
+    }
+    assert.equal(imageModelProfile('openai/gpt-image-2.6-sunburst').layerDecomposition, false);
+    const gif = generationBody({
+        model: 'openai/gpt-image-3.0',
+        prompt: 'p',
+        format: 'gif',
+        frameCount: 6,
+        frameDurationMs: 120,
+    });
+    assert.equal(gif.output_format, 'gif');
+    assert.equal(gif.frame_count, 6);
+    assert.equal(gif.frame_duration_ms, 120);
+    assert.equal(modelFallback('gpt-image-3.0'), 'openai/gpt-image-3.0');
+});
+
 test('the family of Nano Banana 3 is named', () => {
     assert.equal(imageModelFamily('google/gemini-nano-banana-3'), 'nano-banana');
     assert.equal(imageModelFamily('bytedance-seed/seedream-5-5'), 'seedream');

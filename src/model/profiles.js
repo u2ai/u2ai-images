@@ -5,7 +5,7 @@
  *          it understands and the ways its gateway misbehaves.
  * @exports IMAGE_MODEL_PROFILES, DEFAULT_PROFILE, imageModelProfile, imageModelFamily,
  *          MIN_IMAGE_PIXELS, MAX_IMAGE_PIXELS, MAX_IMAGE_EDGE, MAX_IMAGE_RATIO,
- *          SEEDREAM, SEEDREAM_MODEL, DEFAULT_IMAGE_MODEL, GPT_IMAGE_RATIOS,
+ *          SEEDREAM, SEEDREAM_MODEL, DEFAULT_IMAGE_MODEL, GPT_IMAGE_3, GPT_IMAGE_RATIOS,
  *          SEEDREAM_RATIOS, RIVERFLOW_RATIOS, SEEDREAM_RESOLUTIONS, RIVERFLOW_RESOLUTIONS,
  *          NANO_BANANA, NANO_BANANA_MODEL, NANO_BANANA_RATIOS, NANO_BANANA_RESOLUTIONS,
  *          QUALITY_LEVELS, snapQuality
@@ -17,6 +17,14 @@
 export const GPT_IMAGE_25 = /^(?:openai\/)?gpt-image-2\.5(?:-|$)/i;
 /** The OpenAI gpt-image-2.6 family (sunburst, flare, …). */
 export const GPT_IMAGE_26 = /^(?:openai\/)?gpt-image-2\.6(?:-|$)/i;
+/**
+ * The future OpenAI gpt-image-3 family (`gpt-image-3`, `gpt-image-3.0`, `3-sunburst`, …).
+ *
+ * The house does not know the card of the model yet; the profile is the 2.6 family with
+ * the animation and the layer decomposition the future model may bring. A run that never
+ * names it never pays for it, and a host that does not serve it refuses as usual.
+ */
+export const GPT_IMAGE_3 = /^(?:openai\/)?gpt-image-3(?:\.0)?(?:-|$)/i;
 /** The Sourceful Riverflow family — a Flux-based id such as sourceful/riverflow-v2.6-pro. */
 export const RIVERFLOW = /(?:^|\/)riverflow-/i;
 /** The Recraft vector family — a ratio-tuned model that draws the SVG itself. */
@@ -133,6 +141,7 @@ export const QUALITY_LEVELS = Object.freeze(['low', 'medium', 'high', 'xhigh', '
  *   `seed`                    — the model takes a seed and answers the same picture for it;
  *   `outputCompression`       — the model takes the degree of compression of a jpeg/webp;
  *   `gif`                     — the model answers an animated GIF;
+ *   `layerDecomposition`      — the model can split a picture into a base and transparent layers;
  *   `mask`                    — the model takes a mask of the area to repaint;
  *   `maxImages`               — how many pictures one request may carry;
  *   `routeEditsThroughGeneration` — /images/edits drops the tuning fields of this family, so the
@@ -160,6 +169,7 @@ export const DEFAULT_PROFILE = Object.freeze({
     seed: false,
     outputCompression: false,
     gif: false,
+    layerDecomposition: false,
     mask: false,
     maxImages: 1,
     routeEditsThroughGeneration: false,
@@ -187,6 +197,20 @@ export const DEFAULT_PROFILE = Object.freeze({
  * model (November 2026), checked against the live answers of the endpoint.
  */
 export const IMAGE_MODEL_PROFILES = Object.freeze([
+    Object.freeze({
+        match: GPT_IMAGE_3,
+        customSizes: true,
+        div16Padding: true,
+        quality: 'high',
+        qualities: ['auto', 'low', 'medium', 'high', 'xhigh', 'max'],
+        aspectRatios: GPT_IMAGE_RATIOS,
+        outputCompression: true,
+        gif: true,
+        layerDecomposition: true,
+        mask: true,
+        maxImages: 10,
+        vector: true,
+    }),
     Object.freeze({
         match: GPT_IMAGE_26,
         customSizes: true,
@@ -295,10 +319,11 @@ export function imageModelProfile(model) {
 /**
  * The family of one model id: the name the rules are written for.
  * @param {string|null|undefined} model
- * @returns {string} 'gpt-image-2.6' | 'gpt-image-2.5' | 'riverflow' | 'recraft-vector' | 'seedream' | 'generic'
+ * @returns {string} 'gpt-image-3' | 'gpt-image-2.6' | 'gpt-image-2.5' | 'riverflow' | 'recraft-vector' | 'seedream' | 'generic'
  */
 export function imageModelFamily(model) {
     const name = String(model ?? '').trim();
+    if (GPT_IMAGE_3.test(name)) return 'gpt-image-3';
     if (GPT_IMAGE_26.test(name)) return 'gpt-image-2.6';
     if (GPT_IMAGE_25.test(name)) return 'gpt-image-2.5';
     if (RIVERFLOW.test(name)) return 'riverflow';

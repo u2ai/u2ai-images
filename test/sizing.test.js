@@ -303,6 +303,23 @@ test('an EpicAI picture body carries images and only the parameters of the model
     assert.ok(Array.isArray(plain.body.input_references));
 });
 
+test('the EpicAI body keeps the GIF fields of gpt-image-2.6 and the future gpt-image-3', () => {
+    const EPICAI = 'https://epicai.ru/v1';
+    for (const model of ['openai/gpt-image-2.6-sunburst', 'openai/gpt-image-3', 'openai/gpt-image-3.0']) {
+        const { body } = epicaiImageBody({ baseURL: EPICAI }, {
+            model,
+            prompt: 'a moving star',
+            size: '1024x1024',
+            output_format: 'gif',
+            frame_count: 6,
+            frame_duration_ms: 120,
+        });
+        assert.equal(body.output_format, 'gif', `${model}: GIF format`);
+        assert.equal(body.frame_count, 6, `${model}: frame count`);
+        assert.equal(body.frame_duration_ms, 120, `${model}: frame duration`);
+    }
+});
+
 test('the fields of the request are the ones the model takes', () => {
     // The seed: only the models that keep it.
     assert.equal(generationBody({ model: SEEDREAM, prompt: 'p', seed: 42 }).seed, 42);

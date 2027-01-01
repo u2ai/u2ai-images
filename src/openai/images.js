@@ -20,6 +20,7 @@ import {
     DEFAULT_IMAGE_MODEL,
     GPT_IMAGE_25,
     GPT_IMAGE_26,
+    GPT_IMAGE_3,
     RIVERFLOW,
     NANO_BANANA,
     SEEDREAM,
@@ -427,7 +428,12 @@ const EPICAI_NANO_PARAMS = Object.freeze(['aspect_ratio', 'resolution', 'output_
 const EPICAI_SEEDREAM_PARAMS = Object.freeze([
     'task_type', 'aspect_ratio', 'resolution', 'output_format', 'background', 'nsfw_checker',
 ]);
-const EPICAI_GPT26_PARAMS = Object.freeze(['version', 'size', 'output_format', 'background']);
+const EPICAI_GPT26_PARAMS = Object.freeze([
+    'version', 'size', 'output_format', 'background', 'frame_count', 'frame_duration_ms',
+]);
+const EPICAI_GPT3_PARAMS = Object.freeze([
+    'version', 'size', 'output_format', 'background', 'frame_count', 'frame_duration_ms',
+]);
 const EPICAI_GPT25_PARAMS = Object.freeze(['version', 'aspect_ratio', 'resolution']);
 const EPICAI_UNIVERSAL_PARAMS = Object.freeze([
     'aspect_ratio', 'size', 'resolution', 'output_format', 'background', 'quality', 'task_type',
@@ -449,6 +455,7 @@ export function epicaiAllowedParams(model) {
         return /nano-banana-3$/i.test(name) ? EPICAI_NANO3_PARAMS : EPICAI_NANO_PARAMS;
     }
     if (SEEDREAM.test(name)) return EPICAI_SEEDREAM_PARAMS;
+    if (GPT_IMAGE_3.test(name)) return EPICAI_GPT3_PARAMS;
     if (GPT_IMAGE_26.test(name)) return EPICAI_GPT26_PARAMS;
     if (GPT_IMAGE_25.test(name)) return EPICAI_GPT25_PARAMS;
     return EPICAI_UNIVERSAL_PARAMS;
@@ -509,7 +516,7 @@ export function epicaiImageBody(backend, rawBody, { references = null, mask = nu
         delete body.format;
     }
 
-    if (GPT_IMAGE_26.test(model)) {
+    if (GPT_IMAGE_26.test(model) || GPT_IMAGE_3.test(model)) {
         if (!body.version) {
             if (/sunburst/i.test(model)) body.version = 'sunburst';
             else if (/flare/i.test(model)) body.version = 'flare';
