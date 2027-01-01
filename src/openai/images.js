@@ -6,8 +6,8 @@
  * @exports IMAGE_SIZES, VECTOR_RATIOS, normalizeImageFormat, imageFormatField, resolveImageFormat,
  *          supportsTransparentBackground, backgroundValue, acceptsResponseFormat, isVectorModel,
  *          isSvgRequest, normalizeVectorRatio, svgConversionModel, extractSvgDocument, encodeMultipart,
- *          isEpicaiBackend, modelForBackend, svgTaskBody, svgPayloads,
- *          imagePayloads, imageSources, pngHasAlphaChannel, readImageSize, sniffImage, withSizeHint,
+ *          isEpicaiBackend, modelForBackend, epicaiImageBody, imageBodyForBackend,
+ *          svgTaskBody, svgPayloads, imagePayloads, imageSources, pngHasAlphaChannel, readImageSize, sniffImage, withSizeHint,
  *          generationBody, imageTransport, imageModelFor, imageQualityValue
  * @ai.tags openai, images
  * @ai.hint legacy-0.2
@@ -20,6 +20,7 @@ import {
     GPT_IMAGE_26,
     RIVERFLOW,
     NANO_BANANA,
+    SEEDREAM,
     SVG_CONVERSION_MODEL,
     imageModelProfile,
     snapQuality,
@@ -28,7 +29,12 @@ import {
     VECTOR_RATIOS,
     imageRequestSize,
     imageSizeFields,
+    inferResolution,
+    nearestModelRatio,
+    parseImageSize,
+    resolutionTierForFrame,
     sameAspectImageSize,
+    snapResolution,
 } from '../image/sizing.js';
 import { nearestAspect, parseAspectToken } from '../image/aspect.js';
 
@@ -405,6 +411,187 @@ export function isEpicaiBackend(backend) {
     } catch {
         return false;
     }
+}
+
+/** The parameters each EpicAI image model declares in `GET /models/{id}`. */
+const EPICAI_NANO3_PARAMS = Object.freeze([
+    'task_type', 'aspect_ratio', 'resolution', 'placement', 'objects', 'num_layers',
+    'layer_prompts', 'output_format', 'background', 'video_url', 'mask_url', 'marked_image_url',
+]);
+const EPICAI_NANO_PARAMS = Object.freeze(['aspect_ratio', 'resolution', 'output_format']);
+const EPICAI_SEEDREAM_PARAMS = Object.freeze([
+    'task_type', 'aspect_ratio', 'resolution', 'output_format', 'background', 'nsfw_checker',
+]);
+const EPICAI_GPT26_PARAMS = Object.freeze(['version', 'size', 'output_format', 'background']);
+const EPICAI_GPT25_PARAMS = Object.freeze(['version', 'aspect_ratio', 'resolution']);
+const EPICAI_UNIVERSAL_PARAMS = Object.freeze([
+    'aspect_ratio', 'size', 'resolution', 'output_format', 'background', 'quality', 'task_type',
+]);
+
+/**
+ * The parameter allow-list of one image model on EpicAI.
+ *
+ * EpicAI refuses the whole request when a parameter is not declared by the model schema
+ * (`additionalProperties: false`), so the OpenAI-shaped body is filtered to the fields the
+ * selected model actually takes.
+ * @param {string|null|undefined} model
+ * @returns {readonly string[]}
+ * @ai.hint pure
+ */
+export function epicaiAllowedParams(model) {
+    const name = String(model ?? '');
+    if (isNanoBananaName(name)) {
+        return /nano-banana-3$/i.test(name) ? EPICAI_NANO3_PARAMS : EPICAI_NANO_PARAMS;
+    }
+    if (SEEDREAM.test(name)) return EPICAI_SEEDREAM_PARAMS;
+    if (GPT_IMAGE_26.test(name)) return EPICAI_GPT26_PARAMS;
+    if (GPT_IMAGE_25.test(name)) return EPICAI_GPT25_PARAMS;
+    return EPICAI_UNIVERSAL_PARAMS;
+}
+
+/** The Nano Banana family under either the canonical or the bare EpicAI id. */
+const isNanoBananaName = (name) => NANO_BANANA.test(String(name ?? ''))
+    || /^nano-banana(?:-|$)/i.test(String(name ?? '').trim());
+
+/**
+ * Adapt an OpenAI-shaped picture body to the protocol of EpicAI.
+ *
+ * EpicAI has no `/images/edits` route and no `input_references` field: the source pictures
+ * travel as `images` (data URIs or URLs) of `/images/generations`, the parameters of the model
+ * are flat fields of the body, and an unknown parameter is refused with 400. Its picture
+ * families are also tuned by `aspect_ratio` + `resolution`, not by an arbitrary pixel `size`:
+ * a pixel frame is snapped to the closest supported shape and the tier that holds its pixels.
+ * The caller is told whether the frame was snapped (`frameAdapted`) so it can put the answer
+ * back on the exact frame of the source afterwards.
+ * @param {object|string|null} backend
+ * @param {object} rawBody
+ * @param {{ references?: string[]|null, mask?: string|null }} [options]
+ * @returns {{ body: object, frameAdapted: boolean }}
+ * @exports
+ * @ai.hint pure
+ */
+export function epicaiImageBody(backend, rawBody, { references = null, mask = null } = {}) {
+    if (!isEpicaiBackend(backend)) {
+        return { body: rawBody, frameAdapted: false };
+    }
+    const body = { ...(rawBody && typeof rawBody === 'object' ? rawBody : {}) };
+    const model = String(body.model ?? '');
+    let frameAdapted = false;
+
+    let refs = Array.isArray(references) ? references.slice() : null;
+    if (!refs && Array.isArray(body.images)) refs = body.images.slice();
+    if (!refs && Array.isArray(body.input_references)) {
+        refs = body.input_references
+            .map((item) => (typeof item === 'string' ? item : item?.image_url?.url))
+            .filter((url) => typeof url === 'string' && url);
+    }
+    delete body.input_references;
+    if (refs && refs.length) body.images = refs;
+    else delete body.images;
+
+    // The mask of an edit is a file; EpicAI takes only a public https link for it.
+    delete body.mask;
+    if (body.mask_url && !/^https?:\/\//i.test(String(body.mask_url))) delete body.mask_url;
+    if (typeof mask === 'string' && /^https?:\/\//i.test(mask)) body.mask_url = mask;
+
+    // The format is `output_format` on the EpicAI picture models.
+    if (body.image_format) {
+        if (!body.output_format) body.output_format = body.image_format;
+        delete body.image_format;
+    }
+    if (body.format) {
+        if (!body.output_format) body.output_format = body.format;
+        delete body.format;
+    }
+
+    if (GPT_IMAGE_26.test(model)) {
+        if (!body.version) {
+            if (/sunburst/i.test(model)) body.version = 'sunburst';
+            else if (/flare/i.test(model)) body.version = 'flare';
+        }
+        if (body.size && /^\d+\s*x\s*\d+$/i.test(String(body.size))) {
+            const frame = parseImageSize(body.size);
+            if (frame) {
+                const wanted = frame.width / frame.height;
+                const options = [['1024x1024', 1], ['1024x1536', 1024 / 1536], ['1536x1024', 1536 / 1024]];
+                let best = options[0][0];
+                let bestDelta = Infinity;
+                for (const [token, ratio] of options) {
+                    const delta = Math.abs(Math.log(wanted / ratio));
+                    if (delta < bestDelta) { bestDelta = delta; best = token; }
+                }
+                if (best !== String(body.size).replace(/\s+/g, '').toLowerCase()) frameAdapted = true;
+                body.size = best;
+            }
+        }
+    }
+
+    if (GPT_IMAGE_25.test(model)) {
+        if (!body.version) {
+            if (/sunburst/i.test(model)) body.version = 'sunburst';
+            else if (/flare/i.test(model)) body.version = 'flare';
+        }
+        if (body.size && /^\d+\s*x\s*\d+$/i.test(String(body.size))) {
+            const frame = parseImageSize(body.size);
+            if (frame) {
+                const ratio = nearestModelRatio(`${frame.width}x${frame.height}`, model) || '1:1';
+                const key = body.resolution
+                    ? snapResolution(body.resolution, model)
+                    : inferResolution(frame, model);
+                const tier = key === '3k' ? '4K' : String(key ?? '1k').toUpperCase();
+                delete body.size;
+                body.aspect_ratio = ratio;
+                body.resolution = tier;
+                frameAdapted = true;
+            }
+        }
+    }
+
+    if (isNanoBananaName(model) || SEEDREAM.test(model)) {
+        if (body.size && /^\d+\s*x\s*\d+$/i.test(String(body.size))) {
+            const frame = parseImageSize(body.size);
+            if (frame) {
+                const ratio = nearestModelRatio(`${frame.width}x${frame.height}`, model)
+                    || (frame.width === frame.height ? '1:1' : 'auto');
+                const tier = body.resolution
+                    ? body.resolution
+                    : resolutionTierForFrame(frame, model);
+                delete body.size;
+                body.aspect_ratio = ratio;
+                if (tier) body.resolution = tier;
+                frameAdapted = true;
+            }
+        }
+    }
+
+    const keep = new Set([
+        'model', 'prompt', 'images', 'videos', 'audios', 'source', 'webhook_url',
+        'response_format', 'async', ...epicaiAllowedParams(model),
+    ]);
+    const out = {};
+    for (const [key, value] of Object.entries(body)) {
+        if (!keep.has(key)) continue;
+        if (value === undefined || value === null || value === '') continue;
+        out[key] = value;
+    }
+    return { body: out, frameAdapted };
+}
+
+/**
+ * The body of one picture request for one backend.
+ *
+ * RouterAI and the other OpenAI-shaped gateways take the body as it is; EpicAI gets its own
+ * adaptation of the references, the frame and the parameter allow-list.
+ * @param {object|string|null} backend
+ * @param {object} body
+ * @param {{ references?: string[]|null, mask?: string|null }} [options]
+ * @returns {{ body: object, frameAdapted: boolean }}
+ * @exports
+ * @ai.hint pure
+ */
+export function imageBodyForBackend(backend, body, options = {}) {
+    if (!isEpicaiBackend(backend)) return { body, frameAdapted: false };
+    return epicaiImageBody(backend, body, options);
 }
 
 /**

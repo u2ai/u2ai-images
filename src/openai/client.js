@@ -33,9 +33,11 @@ import {
     encodeMultipart,
     extractSvgDocument,
     generationBody,
+    imageBodyForBackend,
     imageFormatField,
     imageQualityValue,
     imageSources,
+    isEpicaiBackend,
     isSvgRequest,
     modelForBackend,
     normalizeVectorRatio,
@@ -454,9 +456,17 @@ export function planEdit({ model = null, size = null, resolution = null, sourceF
     const token = size ? String(size).trim() : (sourceFrame ? `${sourceFrame.width}x${sourceFrame.height}` : null);
     const base = alignmentPlan({ model, size: token, resolution });
     // Nano Banana accepts an image reference independently of its output shape. Never
-    // pre-pad that reference, including when global grid/floor overrides are enabled.
+    // pre-pad that reference, including when global grid/floor overrides are enabled, and
+    // pass the frame through as it is: the caller's size, or the frame of the source when
+    // the caller named none. A missing size would let the vendor fall back to its default 1K.
     if (NANO_BANANA.test(String(model ?? ''))) {
-        return { ...base, mode: 'direct', pad: null, frame: size };
+        const sourceToken = sourceFrame ? `${sourceFrame.width}x${sourceFrame.height}` : null;
+        return {
+            ...base,
+            mode: 'direct',
+            pad: null,
+            frame: size ? String(size).trim() : sourceToken,
+        };
     }
 
     if (base.requested) {
@@ -741,6 +751,78 @@ export async function createClient({ config, env = process.env, signal = null, o
     }
 
     /**
+     * Whether an answer is an EpicAI task rather than a finished picture.
+     *
+     * `/images/generations` waits for the picture for about a hundred seconds and answers
+     * `202` with a task when it is still in progress; the picture is then taken from
+     * `GET /tasks/{id}`.
+     * @param {unknown} answer
+     * @returns {boolean}
+     * @ai.hint pure
+     */
+    function isEpicaiTaskAnswer(answer) {
+        return Boolean(answer && typeof answer === 'object'
+            && (answer.object === 'task'
+                || (typeof answer.id === 'string' && answer.id.startsWith('task_'))));
+    }
+
+    /**
+     * Wait for an EpicAI task and turn its output into the shape of an Images API answer.
+     * @param {object} backend
+     * @param {object} task
+     * @param {{ signal?: AbortSignal|null }} [options]
+     * @returns {Promise<object>}
+     * @ai.hint io
+     */
+    async function resolveEpicaiTask(backend, task, { signal: callSignal = null } = {}) {
+        let current = task;
+        const deadline = Date.now() + Math.max(180_000, Number(config?.timeoutMs) || 0);
+        const pending = new Set(['queued', 'in_progress', 'pending', 'starting']);
+        while (pending.has(String(current?.status ?? '').toLowerCase())) {
+            if (Date.now() > deadline) {
+                throw new ApiError(`EpicAI task ${current.id ?? '?'} did not finish in time.`, {
+                    code: 'TASK_TIMEOUT', status: 504, details: { taskId: current.id ?? null },
+                });
+            }
+            await sleep(1500, undefined, callSignal ? { signal: callSignal } : undefined);
+            current = await callBackend(backend, `tasks/${encodeURIComponent(current.id)}`, {
+                method: 'GET', signal: callSignal,
+            });
+        }
+        if (String(current?.status ?? '').toLowerCase() === 'failed') {
+            const reason = current.error?.message ?? current.error?.reason ?? current.error?.code ?? 'the task failed';
+            throw new ApiError(`EpicAI task ${current.id ?? '?'} failed: ${reason}`, {
+                code: 'TASK_FAILED',
+                status: 502,
+                apiCode: current.error?.code ?? null,
+                details: { taskId: current.id ?? null, error: current.error ?? null },
+            });
+        }
+        const output = Array.isArray(current?.output) ? current.output : [];
+        const rows = output
+            .map((item) => (typeof item === 'string' ? { url: item } : item))
+            .filter((item) => item && (typeof item.url === 'string' || typeof item.b64_json === 'string'))
+            .map((item) => ({
+                ...(typeof item.url === 'string' ? { url: item.url } : {}),
+                ...(typeof item.b64_json === 'string' ? { b64_json: item.b64_json } : {}),
+            }));
+        if (!rows.length) {
+            throw new ApiError(`EpicAI task ${current?.id ?? '?'} finished without a picture.`, {
+                code: 'INVALID_RESPONSE', details: { taskId: current?.id ?? null, status: current?.status ?? null },
+            });
+        }
+        return {
+            created: current.created_at ?? Math.floor(Date.now() / 1000),
+            data: rows,
+            epicai: {
+                task: current.id ?? null,
+                price: current.price ?? null,
+                expires_at: current.expires_at ?? null,
+            },
+        };
+    }
+
+    /**
      * Call a route, rotating over the backends of the kind.
      *
      * Every host is asked until one of them answers. The refusals are classified and remembered:
@@ -752,7 +834,7 @@ export async function createClient({ config, env = process.env, signal = null, o
      * @ai.hint io
      */
     async function call(path, {
-        method = 'POST', body = null, bodyFor = null, rawBody = null, contentType = 'application/json',
+        method = 'POST', body = null, bodyFor = null, requestFor = null, rawBody = null, contentType = 'application/json',
         kind = 'text', model = null, signal: callSignal = null, supports = null, route = null,
     } = {}) {
         const pool = poolFor(kind);
@@ -787,16 +869,27 @@ export async function createClient({ config, env = process.env, signal = null, o
         let lastError = null;
         for (const backend of chain) {
             try {
-                const chosen = typeof bodyFor === 'function' ? bodyFor(backend) : body;
+                const prepared = typeof requestFor === 'function' ? requestFor(backend) : null;
+                const requestPath = prepared?.path ?? path;
+                const requestMethod = prepared?.method ?? method;
+                const chosen = prepared && 'body' in prepared
+                    ? prepared.body
+                    : (typeof bodyFor === 'function' ? bodyFor(backend) : body);
+                const requestRawBody = prepared && 'rawBody' in prepared ? prepared.rawBody : rawBody;
+                const requestContentType = prepared?.contentType ?? contentType;
                 const requestBody = chosen && typeof chosen === 'object' && !Array.isArray(chosen)
                     && typeof chosen.model === 'string'
                     ? { ...chosen, model: modelForBackend(backend, chosen.model) }
                     : chosen;
                 const requestModel = requestBody && typeof requestBody === 'object'
                     && typeof requestBody.model === 'string' ? requestBody.model : model;
-                const answer = await callBackend(backend, path, {
-                    method, body: requestBody, rawBody, contentType, signal: callSignal, model: requestModel,
+                let answer = await callBackend(backend, requestPath, {
+                    method: requestMethod, body: requestBody, rawBody: requestRawBody,
+                    contentType: requestContentType, signal: callSignal, model: requestModel,
                 });
+                if (kind === 'images' && isEpicaiBackend(backend) && isEpicaiTaskAnswer(answer)) {
+                    answer = await resolveEpicaiTask(backend, answer, { signal: callSignal });
+                }
                 // A gateway may answer 200 with a refusal in the body: that is a refusal of this
                 // host, and the rotation goes on to the next one.
                 const refusal = embeddedRefusal(answer, kind);
@@ -1180,6 +1273,37 @@ export async function createClient({ config, env = process.env, signal = null, o
     }
 
     /**
+     * Fit every payload inside an exact frame, keeping the whole picture.
+     *
+     * EpicAI only takes a shape from its menu and a tier, so a pixel frame of the caller is
+     * snapped before the request and the answer comes back in the snapped shape. The answer is
+     * put inside the frame of the source with transparent margins: nothing is cut away and the
+     * picture keeps the exact dimensions of the source.
+     * @param {string[]} payloads
+     * @param {{ width: number, height: number }|null} target
+     * @param {object|null} adapter
+     * @returns {Promise<string[]>}
+     * @ai.hint io
+     */
+    async function containPayloads(payloads, target, adapter) {
+        if (!target?.width || !target?.height || !adapter?.fitToFrame) return payloads;
+        const out = [];
+        for (const payload of payloads) {
+            const bytes = Buffer.from(payload, 'base64');
+            const got = readImageSizeSafe(bytes);
+            if (got && got.width === target.width && got.height === target.height) {
+                out.push(payload);
+                continue;
+            }
+            const resized = await adapter.fitToFrame({
+                bytes, width: target.width, height: target.height, fit: 'contain',
+            }).catch(() => null);
+            out.push(resized ? resized.toString('base64') : payload);
+        }
+        return out;
+    }
+
+    /**
      * Cut the padding off every payload.
      *
      * The zone is cut by its share of the answer: a model that answers with a frame of its own
@@ -1471,6 +1595,7 @@ export async function createClient({ config, env = process.env, signal = null, o
             try {
                 const result = await call('images/generations', {
                     method: 'POST', body, kind: 'images', model, signal: callSignal, supports: 'images',
+                    bodyFor: (backend) => imageBodyForBackend(backend, body, { references, mask }).body,
                 });
                 const failure = imageErrorFromResult(result);
                 if (failure) throw failure;
@@ -1493,30 +1618,61 @@ export async function createClient({ config, env = process.env, signal = null, o
      * @ai.hint io
      */
     async function editOnce({ model, prompt, fields, files, mask = null, signal: callSignal }) {
-        const form = encodeMultipart({
-            fields,
-            files: [
-                ...files.map((file) => ({ ...file, field: 'image' })),
-                ...(mask ? [{ ...mask, field: 'mask' }] : []),
-            ],
-        });
+        const references = files.map((file) => `data:${file.mime || 'image/png'};base64,${Buffer.from(file.bytes).toString('base64')}`);
+        let frameAdapted = false;
+        let usedRoute = 'images/edits';
         const imageHosts = openAiImageHosts({ model });
         if (imageHosts.length) {
             try {
                 const result = await call('images/edits', {
-                    method: 'POST', rawBody: form.body, contentType: form.contentType,
-                    kind: 'images', model, signal: callSignal, supports: 'images',
+                    method: 'POST', kind: 'images', model, signal: callSignal, supports: 'images',
+                    requestFor: (backend) => {
+                        if (isEpicaiBackend(backend)) {
+                            // EpicAI has no /images/edits route: the edit travels as a
+                            // generation whose source pictures are the `images` references.
+                            const adapted = imageBodyForBackend(backend, fields, { references });
+                            frameAdapted = adapted.frameAdapted;
+                            usedRoute = 'images/generations';
+                            return {
+                                path: 'images/generations',
+                                method: 'POST',
+                                body: adapted.body,
+                                rawBody: null,
+                                contentType: 'application/json',
+                            };
+                        }
+                        frameAdapted = false;
+                        usedRoute = 'images/edits';
+                        const form = encodeMultipart({
+                            fields: { ...fields, model: modelForBackend(backend, fields.model) },
+                            files: [
+                                ...files.map((file) => ({ ...file, field: 'image' })),
+                                ...(mask ? [{ ...mask, field: 'mask' }] : []),
+                            ],
+                        });
+                        return {
+                            path: 'images/edits',
+                            method: 'POST',
+                            body: null,
+                            rawBody: form.body,
+                            contentType: form.contentType,
+                        };
+                    },
                 });
                 const failure = imageErrorFromResult(result);
                 if (failure) throw failure;
-                return { payloads: await payloadList(result, { route: 'images/edits', model, signal: callSignal }), route: 'images/edits', raw: result };
+                return {
+                    payloads: await payloadList(result, { route: usedRoute, model, signal: callSignal }),
+                    route: usedRoute,
+                    raw: result,
+                    frameAdapted,
+                };
             } catch (error) {
                 if (!isRouteUnsupported(error)) throw error;
             }
         }
         // A host without the edit route gets the edit as a generation with the source as a
         // reference: the picture travels as a data URI inside the request.
-        const references = files.map((file) => `data:${file.mime || 'image/png'};base64,${Buffer.from(file.bytes).toString('base64')}`);
         const answer = await responsesImage({
             model, prompt, size: fields.size ?? null, format: fields[imageFormatField(model)] ?? null,
             background: fields.background ?? null, references, signal: callSignal,
@@ -2267,6 +2423,13 @@ export async function createClient({ config, env = process.env, signal = null, o
                         ? await cropPayloads(answer.payloads, padding, adapter)
                         : answer.payloads;
                     if (preserveTransparentFrame && sourceFrame?.width && sourceFrame?.height) {
+                        // A snapped frame (EpicAI) is put back into the exact frame of the source:
+                        // the whole answer is kept, nothing is cropped, the margins stay transparent.
+                        if (answer.frameAdapted) {
+                            const fitted = await containPayloads(cropped, askedFrame ?? sourceFrame, adapter);
+                            if (hash) await journal.writeJson(hash, fitted);
+                            return editResult({ ...answer, payloads: fitted }, answeredModel);
+                        }
                         for (const payload of cropped) {
                             const actual = readImageSizeSafe(Buffer.from(payload, 'base64'));
                             if (!actual?.width || !actual?.height || Math.abs((actual.width / actual.height) / (sourceFrame.width / sourceFrame.height) - 1) > 0.02) {

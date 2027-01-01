@@ -9,7 +9,7 @@
  *          supportedAspectRatios, aspectRatioToken, aspectImageSize, inferResolution, tierFromToken,
  *          presetImageSize, fromMinimalSize, computeSize, normalizeImageSize, makePad16Size,
  *          imageRequestSize, imageSizeFields, sameAspectImageSize, isImageSizeError,
- *          nearestRiverflowRatio, nearestModelRatio, snapResolution, imageSizeAttempts,
+ *          nearestRiverflowRatio, nearestModelRatio, resolutionTierForFrame, snapResolution, imageSizeAttempts,
  *          needsDiv16Padding, needsMinPixelsPadding,
  *          paddedSizeToMinPixels, paddedSizeToMinPixelsByResolution, alignmentPlan
  * @ai.tags image, sizing
@@ -301,10 +301,10 @@ export function inferResolution({ width, height }, model = null) {
  * @exports
  * @ai.hint pure
  */
-export function frameTier(frame, model = null) {
+export function resolutionTierForFrame(frame, model = null) {
     if (!frame?.width || !frame?.height) return null;
     const profile = imageModelProfile(model);
-    if (!profile.ratioFrame) return null;
+    if (!profile.resolutionTiers) return null;
     const list = Array.isArray(profile.resolutions) ? profile.resolutions : [];
     if (!list.length) return null;
     const pixels = frame.width * frame.height;
@@ -319,6 +319,13 @@ export function frameTier(frame, model = null) {
     }
     // A frame bigger than the whole menu: the biggest tier of it is the answer.
     return list[list.length - 1] ?? null;
+}
+
+export function frameTier(frame, model = null) {
+    if (!frame?.width || !frame?.height) return null;
+    const profile = imageModelProfile(model);
+    if (!profile.ratioFrame) return null;
+    return resolutionTierForFrame(frame, model);
 }
 
 /**

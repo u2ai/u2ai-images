@@ -30,6 +30,7 @@ import {
     paddedSizeToMinPixels,
     parseImageSize,
     presetImageSize,
+    resolutionTierForFrame,
     sameAspectImageSize,
     snapResolution,
     supportedAspectRatios,
@@ -47,8 +48,10 @@ import {
 import {
     backgroundValue,
     encodeMultipart,
+    epicaiImageBody,
     extractSvgDocument,
     generationBody,
+    imageBodyForBackend,
     imageFormatField,
     imageModelFor,
     imagePayloads,
@@ -255,6 +258,49 @@ test('the body of a generation', () => {
     assert.equal(generationBody({ model: GPT, prompt: 'p', size: 'auto' }).size, undefined);
     assert.equal(withSizeHint('a lighthouse', { size: '1024x1024' }, GPT), 'a lighthouse', 'a gpt-image keeps the fields');
     assert.match(withSizeHint('a lighthouse', { resolution: '2K' }, RIVERFLOW), /Requested output: resolution 2K/);
+});
+
+test('an EpicAI picture body carries images and only the parameters of the model', () => {
+    const EPICAI = 'https://epicai.ru/v1';
+    const ROUTERAI = 'https://routerai.ru/api/v1';
+    const NANO = 'google/gemini-nano-banana-3';
+    const ref = 'data:image/png;base64,AA==';
+    assert.equal(resolutionTierForFrame({ width: 281, height: 333 }, NANO), '1K');
+    assert.equal(resolutionTierForFrame({ width: 1920, height: 1080 }, NANO), '2K');
+    assert.equal(resolutionTierForFrame({ width: 281, height: 333 }, GPT), null);
+
+    // A pixel frame is snapped to the closest supported shape and the tier of its pixels;
+    // the unknown `quality` is dropped and the source travels in `images`.
+    const adapted = epicaiImageBody({ baseURL: EPICAI }, {
+        model: NANO, prompt: 'remove the background', size: '281x333', quality: 'medium',
+        background: 'transparent', output_format: 'png', input_references: [{ type: 'image_url', image_url: { url: ref } }],
+    }, { references: [ref] });
+    assert.equal(adapted.frameAdapted, true);
+    assert.deepEqual(adapted.body, {
+        model: NANO, prompt: 'remove the background', images: [ref],
+        aspect_ratio: '4:5', resolution: '1K', background: 'transparent', output_format: 'png',
+    });
+    assert.equal(adapted.body.quality, undefined);
+    assert.equal(adapted.body.size, undefined);
+    assert.equal(adapted.body.input_references, undefined);
+
+    // A supported 16:9 frame keeps its shape and gets the tier that holds 1920x1080.
+    const landscape = imageBodyForBackend({ baseURL: EPICAI }, {
+        model: NANO, prompt: 'p', size: '1920x1080',
+    });
+    assert.equal(landscape.frameAdapted, true);
+    assert.equal(landscape.body.aspect_ratio, '16:9');
+    assert.equal(landscape.body.resolution, '2K');
+
+    // RouterAI keeps the OpenAI-shaped body as it is.
+    const plain = imageBodyForBackend({ baseURL: ROUTERAI }, {
+        model: NANO, prompt: 'p', size: '281x333', quality: 'medium',
+        input_references: [{ type: 'image_url', image_url: { url: ref } }],
+    }, { references: [ref] });
+    assert.equal(plain.frameAdapted, false);
+    assert.equal(plain.body.size, '281x333');
+    assert.equal(plain.body.quality, 'medium');
+    assert.ok(Array.isArray(plain.body.input_references));
 });
 
 test('the fields of the request are the ones the model takes', () => {

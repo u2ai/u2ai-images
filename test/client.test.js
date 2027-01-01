@@ -336,6 +336,7 @@ test('Nano Banana never pre-pads the source, including with grid and floor overr
         const plan = planEdit({ model: 'google/gemini-nano-banana-3', size, sourceFrame: { width: 264, height: 237 }, div16: 'always', padToMin: 'always' });
         assert.equal(plan.pad, null);
         assert.equal(plan.mode, 'direct');
+        assert.equal(plan.frame, size ?? '264x237', 'the frame is passed through as it is');
     }
 });
 
