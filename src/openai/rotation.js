@@ -58,7 +58,7 @@ export const FAILURE = Object.freeze({
 });
 
 /** The words of a host that has no money left. */
-const NO_CREDIT = /insufficient\s+balance|insufficient[_ ]quota|no\s+balance|not\s+enough\s+(?:money|credit|balance|funds)|quota\s+(?:is\s+)?exceeded|payment\s+required|balance\s+is\s+empty|не\s+достаточно\s+средств/i;
+const NO_CREDIT = /insufficient\s+(?:balance|funds?|credits?|quota|money)|insufficient[_ ]quota|no\s+balance|not\s+enough\s+(?:money|credit|balance|funds)|quota\s+(?:is\s+)?exceeded|payment\s+required|out\s+of\s+(?:credit|balance|funds|money)|balance\s+is\s+(?:empty|zero|low)|не\s+достаточно\s+(?:средств|денег|баланса)|недостаточно\s+(?:средств|денег|баланса)|баланс\s+[^.]{0,40}(?:нул|пуст|законч|исчерпан)/i;
 
 /**
  * The words of a host that limits one model, not the whole account.

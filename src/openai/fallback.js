@@ -18,7 +18,7 @@ import { FAILURE, MODEL_LIMIT_WORDS, attemptsOf } from './rotation.js';
 export { fallbackChain, fallbackModels, withModelFallback, isImageSizeError };
 
 /** The words of a host that has no money left — a refusal that is not about the route. */
-const NO_CREDIT_WORDS = /insufficient\s+balance|insufficient[_ ]quota|no\s+balance|not\s+enough\s+(?:money|credit|balance|funds)|payment\s+required|не\s+достаточно\s+средств/i;
+const NO_CREDIT_WORDS = /insufficient\s+(?:balance|funds?|credits?|quota|money)|insufficient[_ ]quota|no\s+balance|not\s+enough\s+(?:money|credit|balance|funds)|quota\s+(?:is\s+)?exceeded|payment\s+required|out\s+of\s+(?:credit|balance|funds|money)|balance\s+is\s+(?:empty|zero|low)|не\s+достаточно\s+(?:средств|денег|баланса)|недостаточно\s+(?:средств|денег|баланса)|баланс\s+[^.]{0,40}(?:нул|пуст|законч|исчерпан)/i;
 
 /**
  * The host does not know the route.
