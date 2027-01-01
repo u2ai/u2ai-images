@@ -89,6 +89,7 @@ function promptEditorApplies({ model, purpose, format }) {
 import {
     apimartBody,
     apimartModel,
+    apimartSvgBody,
     awaitApimartTask,
     isApimartEntry,
     isApimartHost,
@@ -125,6 +126,23 @@ function isSvgTaskFieldRefusal(error) {
     if (status !== 400 && status !== 422) return false;
     const message = String(error?.message ?? '');
     return /\btask_type\b|\btask\b|output_format|unknown\s+(?:parameter|field)|unsupported\s+(?:parameter|field)|invalid\s+parameter|additional\s+propert|unexpected\s+field|extra\s+field/i.test(message);
+}
+
+/**
+ * Is this link an SVG document rather than the PNG preview next to it?
+ * @param {string} link
+ * @returns {boolean}
+ * @ai.hint pure
+ */
+function isSvgLink(link) {
+    const value = String(link ?? '').trim();
+    if (!value) return false;
+    if (/^data:image\/svg\+xml/i.test(value)) return true;
+    try {
+        return /\.svg$/i.test(new URL(value).pathname);
+    } catch {
+        return /\.svg(?:$|[?#])/i.test(value);
+    }
 }
 
 const defaults = Object.freeze({
@@ -1433,46 +1451,162 @@ export async function createClient({ config, env = process.env, signal = null, o
     }
 
     /**
+     * Ask APIMart for the native SVG document of Nano Banana 3.
+     *
+     * The official model takes `task: "svg"` and the Ext model takes
+     * `generation_type: "svg_layering"`; both answer an asynchronous task whose result carries
+     * the editable multi-layer SVG and a PNG preview. The preview is dropped: the caller keeps
+     * the SVG document.
+     * @param {{ model: string, prompt?: string, frame?: string|null, references?: string[],
+     *   signal?: AbortSignal|null }} params
+     * @returns {Promise<{ payloads: string[], route: string, raw: object }|null>}
+     * @ai.hint io
+     */
+    async function apimartSvgOnce({ model, prompt = '', frame = null, references = [], signal: callSignal = null }) {
+        const hosts = apimartHosts().filter((host) => host.apiKey && apimartModel(model));
+        if (!hosts.length) return null;
+        const name = apimartModel(model);
+        let lastError = null;
+        for (const backend of hosts) {
+            try {
+                const body = apimartSvgBody({
+                    model: name,
+                    prompt,
+                    images: Array.isArray(references) ? references : [],
+                    size: frame,
+                });
+                const request = async (params) => await transport.request(params);
+                const submitted = await submitApimartTask({
+                    request,
+                    baseURL: backend.baseURL,
+                    apiKey: backend.apiKey ?? '',
+                    body,
+                    signal: callSignal,
+                });
+                announce({ type: 'request.task', backend: backend.baseURL, task: submitted.taskId, model: name });
+                const finished = await awaitApimartTask({
+                    request,
+                    baseURL: backend.baseURL,
+                    apiKey: backend.apiKey ?? '',
+                    taskId: submitted.taskId,
+                    signal: callSignal,
+                    onPoll: (info) => announce({ type: 'task.progress', ...info }),
+                });
+                if (finished.status === 'failed') {
+                    const message = finished.error?.message ?? finished.error?.reason ?? 'the task failed';
+                    throw new ApiError(`APIMart: ${message}`, {
+                        code: 'APIMART_TASK_FAILED',
+                        status: 502,
+                        details: { taskId: submitted.taskId, reason: finished.error?.reason ?? null },
+                    });
+                }
+                let links = Array.isArray(finished.svgUrls) && finished.svgUrls.length
+                    ? finished.svgUrls
+                    : finished.urls;
+                const svgOnly = links.filter(isSvgLink);
+                if (svgOnly.length) {
+                    links = svgOnly;
+                } else if (Array.isArray(finished.previewUrls) && finished.previewUrls.length) {
+                    const previews = new Set(finished.previewUrls);
+                    const withoutPreview = links.filter((link) => !previews.has(link));
+                    if (withoutPreview.length) links = withoutPreview;
+                }
+                if (!links.length) {
+                    throw new ApiError(`APIMart: the task ${submitted.taskId} carries no SVG document.`, {
+                        code: 'INVALID_RESPONSE',
+                        details: { taskId: submitted.taskId },
+                    });
+                }
+                const payloads = [];
+                for (const link of links) {
+                    const bytes = await fetchImageBytes(link, callSignal);
+                    payloads.push(bytes.toString('base64'));
+                }
+                const documents = svgPayloads(payloads);
+                if (!documents.length) {
+                    throw new ApiError('The SVG task of APIMart answered without an SVG document.', {
+                        code: 'INVALID_RESPONSE',
+                    });
+                }
+                return { payloads: documents, route: 'apimart', raw: finished.raw };
+            } catch (error) {
+                if (error?.name === 'AbortError' || error?.code === 'ABORTED') throw error;
+                lastError = error;
+                announce({ type: 'request.error', backend: backend.baseURL, error: error?.message ?? String(error) });
+            }
+        }
+        if (lastError) throw lastError;
+        return null;
+    }
+
+    /**
      * Ask Nano Banana 3 for an SVG document through the SVG task of the images route.
      *
      * The image route has the dedicated SVG mode of the model: RouterAI names it `task: "svg"`
      * and passes the source pictures in `input_references`, while EpicAI names them
-     * `task_type: "svg"` and `images`. The answer is the editable document (RouterAI adds a
-     * PNG preview next to it, which is not kept). A host without the SVG task — or a host
-     * that refuses the field by name — is asked through the text route.
+     * `task_type: "svg"` and `images`. APIMart has its own native SVG task (`task: "svg"` for the
+     * official model, `generation_type: "svg_layering"` for Ext) answered as an asynchronous
+     * task. The answer is the editable multi-layer document (the PNG preview next to it is not
+     * kept). A host without the SVG task — or a host that refuses the field by name — is asked
+     * through the text route.
      * @param {{ model: string, prompt: string, frame?: string|null, references?: string[],
      *   signal?: AbortSignal|null }} params
      * @returns {Promise<{ payloads: string[], route: string, raw: object }>}
      * @ai.hint io
      */
     async function svgImageOnce({ model, prompt = '', frame = null, references = [], signal: callSignal = null }) {
-        try {
-            const answer = await call('images/generations', {
-                method: 'POST',
-                body: null,
-                bodyFor: (backend) => svgTaskBody({ model, prompt, size: frame, references, backend }),
-                kind: 'images', model, signal: callSignal, supports: 'images', route: 'image-svg',
-            });
-            const failure = imageErrorFromResult(answer);
-            if (failure) throw failure;
-            const payloads = await payloadList(answer, {
-                route: 'images/generations', model, signal: callSignal,
-            });
-            const documents = svgPayloads(payloads);
-            if (!documents.length) {
-                throw new ApiError('The SVG task of the images route answered without an SVG document.', {
-                    code: 'INVALID_RESPONSE',
+        let openAiError = null;
+        if (openAiImageHosts({ model }).length) {
+            try {
+                const answer = await call('images/generations', {
+                    method: 'POST',
+                    body: null,
+                    bodyFor: (backend) => svgTaskBody({ model, prompt, size: frame, references, backend }),
+                    kind: 'images', model, signal: callSignal, supports: 'images', route: 'image-svg',
                 });
+                const failure = imageErrorFromResult(answer);
+                if (failure) throw failure;
+                const payloads = await payloadList(answer, {
+                    route: 'images/generations', model, signal: callSignal,
+                });
+                const documents = svgPayloads(payloads);
+                if (!documents.length) {
+                    throw new ApiError('The SVG task of the images route answered without an SVG document.', {
+                        code: 'INVALID_RESPONSE',
+                    });
+                }
+                return { payloads: documents, route: 'images/generations', raw: answer };
+            } catch (error) {
+                if (error?.name === 'AbortError' || error?.code === 'ABORTED') throw error;
+                openAiError = error;
+                const fallbackable = isRouteUnsupported(error)
+                    || isSvgTaskFieldRefusal(error)
+                    || isModelLimited(error)
+                    || isModelUnknown(error)
+                    || error?.code === 'NO_BACKEND';
+                if (!fallbackable) throw error;
             }
-            return { payloads: documents, route: 'images/generations', raw: answer };
-        } catch (error) {
-            if (!isRouteUnsupported(error) && !isSvgTaskFieldRefusal(error)) throw error;
+        }
+        // The provider of another protocol serves the native SVG task of Nano Banana 3:
+        // official `task: "svg"`, Ext `generation_type: "svg_layering"`.
+        if (/(?:^|\/)(?:gemini-)?nano-banana-3/i.test(String(model ?? ''))) {
+            const rescued = await apimartSvgOnce({
+                model, prompt, frame, references, signal: callSignal,
+            }).catch((error) => {
+                if (error?.name === 'AbortError' || error?.code === 'ABORTED') throw error;
+                announce({ type: 'request.error', error: error?.message ?? String(error), route: 'apimart-svg' });
+                return null;
+            });
+            if (rescued) return rescued;
+        }
+        if (openAiError) {
+            if (!isRouteUnsupported(openAiError) && !isSvgTaskFieldRefusal(openAiError)) throw openAiError;
             announce({
                 type: 'transport.fallback',
                 reason: 'the images route has no SVG task; the document is asked through the text route',
             });
-            return await svgTextOnce({ model, prompt, frame, references, signal: callSignal });
         }
+        return await svgTextOnce({ model, prompt, frame, references, signal: callSignal });
     }
 
     /**
@@ -1577,10 +1711,14 @@ export async function createClient({ config, env = process.env, signal = null, o
      */
     async function generateOnce({ model, prompt, size, quality, n, format, background, references, resolution,
         seed, compression, frameCount, frameDurationMs, mask, signal: callSignal }) {
-        // The Nano Banana family draws an SVG document through the text route, not with the
-        // pictures route of the gpt-image family (`output_format: svg` + `svg.model`).
+        // The Nano Banana family draws an SVG document through the native SVG task (or the
+        // text route where the task is missing), not with the pictures route of the gpt-image
+        // family (`output_format: svg` + `svg.model`).
         if (isSvgRequest({ model, format }) && NANO_BANANA.test(String(model ?? ''))) {
-            const frame = /^\d+\s*x\s*\d+$/i.test(String(size ?? '').trim()) ? String(size).trim() : null;
+            const asked = String(size ?? '').trim();
+            const frame = /^\d+\s*x\s*\d+$/i.test(asked) || /^\d+\s*:\s*\d+$/.test(asked)
+                ? asked.replace(/\s+/g, '')
+                : null;
             return await svgImageOnce({ model, prompt, frame, references, signal: callSignal });
         }
         const body = generationBody({

@@ -261,11 +261,14 @@ Local options:
       --kind <css|svg>  The technique of a decoration.
 
 Vector graphics:
-  The house asks google/gemini-nano-banana-3 for a document through the SVG task of the
-  images route: RouterAI takes task: "svg" with input_references, EpicAI takes
-  task_type: "svg" with images. A host without that task is asked through the text route
-  (Responses API). The Sunburst of OpenAI is the fallback: it takes "output_format: svg".
-  The config may pin another model with "vectorModel".
+  The house asks google/gemini-nano-banana-3 for a document through the native SVG task of
+  the images route: RouterAI takes task: "svg" with input_references, EpicAI takes
+  task_type: "svg" with images, APIMart takes task: "svg" as an async task with image_urls
+  (the Ext model google/gemini-nano-banana-3-ext takes generation_type: "svg_layering" and
+  aspect_ratio). The answer is an editable multi-layer SVG; for Nano Banana 3 the document
+  may carry inline raster layers as data URIs. A host without that task is asked through
+  the text route (Responses API). The Sunburst of OpenAI is the fallback: it takes
+  "output_format: svg". The config may pin another model with "vectorModel".
 
   ai-image vectorize picture.png --out picture.svg     trace a raster as a document
   ai-image generate "a fox badge" --format svg --out fox.svg   draw a new document

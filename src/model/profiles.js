@@ -30,7 +30,7 @@ export const SEEDREAM = /(?:^|\/)seedream/i;
  * resolution, it edits by reference, it cuts out by a mask, and it writes a multi-layer SVG
  * when it is asked for one.
  */
-export const NANO_BANANA = /(?:^|\/)gemini-nano-banana/i;
+export const NANO_BANANA = /(?:^|\/)(?:gemini-)?nano-banana/i;
 /** The families whose picture is reproducible from a seed (the catalog says `image_seed: true`). */
 export const SEEDED = /(?:^|\/)(?:flux[.-]|qwen-image|krea-|hy-image)/i;
 

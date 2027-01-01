@@ -55,6 +55,9 @@ function bareName(model) {
  */
 export const MODEL_REDIRECTS = Object.freeze({
     'gemini-nano-banana-3': DEFAULT_VECTOR_MODEL,
+    'gemini-nano-banana-3-ext': DEFAULT_VECTOR_MODEL,
+    'nano-banana-3': DEFAULT_VECTOR_MODEL,
+    'nano-banana-3-ext': DEFAULT_VECTOR_MODEL,
 });
 
 /**

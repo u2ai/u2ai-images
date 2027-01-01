@@ -197,15 +197,20 @@ The house asks `google/gemini-nano-banana-3` first. The Nano Banana family does 
 `output_format: svg` like the gpt-image family: it has a dedicated **SVG task** on the images
 route — `task: "svg"` with `input_references` on RouterAI (where it publishes the bare id
 `nano-banana-3`, mapped automatically per host) and `task_type: "svg"` with `images` on EpicAI.
-The answer carries the editable SVG document (RouterAI also adds a PNG preview, which is
-ignored). A host that refuses the SVG task is asked through the text route — `/responses`,
-or `/chat/completions` with `modalities: ["text"]` — and the `<svg>` document is read out of
-the answer. The prompt asks for self-contained text attributes (no CSS classes, no external
-font imports). The Sunburst of OpenAI (`openai/gpt-image-2.6-sunburst`) stays the fallback: it
-takes `output_format: svg`, and the gateway writes the document with its conversion model
-(`gpt-6.2-sol`). The house picks the model by itself — the first model of its own lists that
-knows how to write a document — so neither command names a model. The config may pin another
-one:
+On APIMart the same native mode is an asynchronous task: the official model takes
+`task: "svg"`, the Ext model (`google/gemini-nano-banana-3-ext`) takes
+`generation_type: "svg_layering"`, the references travel as `image_urls`, and `resolution` is
+`1K` or `2K`. The answer carries the editable multi-layer SVG document (`svg_url` / the first
+`url`) and a PNG preview next to it, which is ignored. The SVG may hold top-level layer groups
+and, for details that cannot be vectorized, inline raster layers as data URIs; the vectorizer
+accepts those embedded rasters for Nano Banana 3. A host that refuses the SVG task is asked
+through the text route — `/responses`, or `/chat/completions` with `modalities: ["text"]` — and
+the `<svg>` document is read out of the answer. The prompt asks for self-contained text
+attributes (no CSS classes, no external font imports). The Sunburst of OpenAI
+(`openai/gpt-image-2.6-sunburst`) stays the fallback: it takes `output_format: svg`, and the
+gateway writes the document with its conversion model (`gpt-6.2-sol`). The house picks the model
+by itself — the first model of its own lists that knows how to write a document — so neither
+command names a model. The config may pin another one:
 
 ```json
 { "vectorModel": "openai/gpt-image-2.6-sunburst" }

@@ -68,14 +68,27 @@ export async function prepareRaster({ input, cwd = process.cwd(), config = null,
  * @exports
  * @ai.hint io
  */
-export async function checkDocument({ bytes }) {
+export async function checkDocument({ bytes, allowEmbeddedRaster = false } = {}) {
     const text = Buffer.from(bytes ?? Buffer.alloc(0)).toString('utf8');
     if (!text.trim()) return { ok: false, reason: 'the document is empty', width: null, height: null };
     if (!/<svg[\s>]/i.test(text)) {
         return { ok: false, reason: 'the answer is not an SVG document', width: null, height: null };
     }
-    if (/<(?:script|foreignObject|image)\b/i.test(text) || /\son\w+\s*=/i.test(text)) {
+    if (/<(?:script|foreignObject)\b/i.test(text) || /\son\w+\s*=/i.test(text)) {
         return { ok: false, reason: 'the SVG contains active content or an embedded image', width: null, height: null };
+    }
+    if (/<image\b/i.test(text)) {
+        if (!allowEmbeddedRaster) {
+            return { ok: false, reason: 'the SVG contains active content or an embedded image', width: null, height: null };
+        }
+        // A layered SVG of Nano Banana 3 may carry raster layers as inline data URIs. Only
+        // static raster data is allowed: an external address is not a self-contained document.
+        for (const match of text.matchAll(/<image\b[^>]*>/gi)) {
+            const href = /(?:xlink:)?href\s*=\s*["']([^"']*)["']/i.exec(match[0])?.[1] ?? '';
+            if (!/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(href)) {
+                return { ok: false, reason: 'the SVG contains an external or non-raster embedded image', width: null, height: null };
+            }
+        }
     }
     const rendered = await svgToPng(Buffer.from(bytes)).catch(() => null);
     if (!rendered) {
@@ -183,8 +196,10 @@ export async function vectorizeAsset({
             // The model answered: the outcome of the run is the document, not an earlier network error.
             lastError = null;
             const bytes = await readFile(temporarySvg).catch(() => null);
+            const answeredModel = result.model ?? candidate ?? '';
+            const allowEmbeddedRaster = /(?:^|\/)(?:gemini-)?nano-banana-3(?:-ext)?$/i.test(String(answeredModel).trim());
             let check = bytes
-                ? await checkDocument({ bytes })
+                ? await checkDocument({ bytes, allowEmbeddedRaster })
                 : { ok: false, reason: 'the document was not written', width: null, height: null };
             if (check.ok) {
                 const reason = await checkFidelity(inputAbs, bytes, check);

@@ -17,8 +17,8 @@
  * @usedBy openai/client
  * @exports APIMART_MODELS, APIMART_RATIOS, APIMART_TIERS, APIMART_NANO_BANANA_RATIOS,
  *          APIMART_NANO_BANANA_TIERS, isApimartHost, apimartModel, apimartRatio,
- *          apimartRatiosOf, apimartTiersOf, apimartSize, apimartBody, submitApimartTask,
- *          fetchApimartTask, awaitApimartTask
+ *          apimartRatiosOf, apimartTiersOf, apimartSize, apimartBody, apimartSvgBody,
+ *          submitApimartTask, fetchApimartTask, awaitApimartTask
  * @ai.tags openai, apimart, images
  * @ai.hint io
  */
@@ -34,6 +34,7 @@ export const APIMART_MODELS = Object.freeze({
     'bytedance-seed/seedream-5-5': 'seedream-5-5',
     'bytedance-seed/seedream-5-0-flash': 'seedream-5-0-flash',
     'google/gemini-nano-banana-3': 'gemini-nano-banana-3',
+    'google/gemini-nano-banana-3-ext': 'gemini-nano-banana-3-ext',
 });
 
 /** The shapes APIMart takes. */
@@ -347,6 +348,54 @@ export function apimartBody({
 }
 
 /**
+ * The body of the native SVG mode at APIMart.
+ *
+ * The official Nano Banana 3 names the mode `task: "svg"` and the shape `size`; the Ext model
+ * names it `generation_type: "svg_layering"` and the shape `aspect_ratio` (`task: "svg"` is a
+ * 400 for Ext). Both take `1K` or `2K` only, drop `background`, `mask_url`, `media_resolution`
+ * and the search fields, and answer with the editable multi-layer SVG first and a PNG preview
+ * after it.
+ * @param {{ model: string, prompt?: string|null, images?: string[], size?: string|null,
+ *   resolution?: string|null, frame?: {width:number,height:number}|null }} params
+ * @returns {object}
+ * @exports
+ * @ai.hint pure
+ */
+export function apimartSvgBody({
+    model,
+    prompt = '',
+    images = [],
+    size = null,
+    resolution = null,
+    frame = null,
+} = {}) {
+    const name = apimartModel(model) ?? String(model ?? '').trim();
+    const ext = /-ext$/i.test(name);
+    const body = { model: name };
+    const text = String(prompt ?? '').trim();
+    if (text) body.prompt = text;
+    if (Array.isArray(images) && images.length) body.image_urls = images.slice(0, 14);
+
+    const askedSize = String(size ?? '').trim();
+    const hasShape = (askedSize && askedSize.toLowerCase() !== 'auto') || Boolean(frame);
+    if (hasShape) {
+        const shape = apimartSize({ size: askedSize || null, resolution, frame, model: name });
+        if (shape.size) {
+            if (ext) body.aspect_ratio = shape.size;
+            else body.size = shape.size;
+        }
+    }
+    const tier = String(resolution ?? '').trim().toUpperCase();
+    const svgTier = tier === '1K' ? '1K' : (tier && tier !== 'AUTO' ? '2K' : null);
+    if (svgTier) body.resolution = svgTier;
+
+    if (ext) body.generation_type = 'svg_layering';
+    else body.task = 'svg';
+    body.n = 1;
+    return body;
+}
+
+/**
  * The headers of a request of APIMart.
  * @param {string|null|undefined} apiKey
  * @returns {object}
@@ -445,7 +494,11 @@ export async function fetchApimartTask({ request, baseURL, apiKey, taskId, signa
     const data = answer.json?.data ?? null;
     const status = String(data?.status ?? 'unknown');
     const urls = [];
+    const svgUrls = [];
+    const previewUrls = [];
     for (const image of data?.result?.images ?? []) {
+        if (typeof image?.svg_url === 'string' && image.svg_url.trim()) svgUrls.push(image.svg_url.trim());
+        if (typeof image?.preview_url === 'string' && image.preview_url.trim()) previewUrls.push(image.preview_url.trim());
         for (const link of image?.url ?? []) {
             if (typeof link === 'string' && link.trim()) urls.push(link.trim());
         }
@@ -453,6 +506,8 @@ export async function fetchApimartTask({ request, baseURL, apiKey, taskId, signa
     return {
         status,
         urls,
+        svgUrls,
+        previewUrls,
         error: data?.error ?? null,
         raw: answer.json,
     };
