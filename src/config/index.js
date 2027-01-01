@@ -13,7 +13,7 @@
  */
 
 import { fromEnv, envConfigPath } from './env.js';
-import { isRecord } from '@u2ai/shared/config-merge';
+import { isRecord, cloneConfig } from '@u2ai/shared/config-merge';
 import { KiB } from './constants.js';
 import { defaultConfigText } from './defaults.js';
 import { readConfigFile, writeConfigFile, expandPlaceholders, mergeSources } from './parser.js';
@@ -155,7 +155,7 @@ export async function ensureConfigFile(env = process.env) {
  */
 export function redactConfig(config) {
     const short = (value) => (typeof value === 'string' && value.length > 6 ? `${value.slice(0, 3)}…${value.slice(-2)}` : value ? '…' : null);
-    const out = structuredClone(config);
+    const out = cloneConfig(config);
     if (out.apiKey) out.apiKey = short(out.apiKey);
     for (const branch of ['backends', 'imagesBackends']) {
         if (Array.isArray(out[branch])) {

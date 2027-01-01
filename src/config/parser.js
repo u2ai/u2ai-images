@@ -2,6 +2,12 @@
  * @file src/config/parser.js
  * @module config/parser
  * @purpose Parsing of the config file, expansion of the placeholders and writing of a config.
+ *
+ *   The file is JSON5 read through the house lossless parser: comments, unquoted keys,
+ *   single quotes, trailing commas and loose numbers are accepted, and BigInt /
+ *   LosslessNumber values keep their exact spelling. The file is written as strict pretty
+ *   JSON, still preserving lossless numbers.
+ *
  * @exports readConfigFile, writeConfigFile, expandPlaceholders, mergeSources
  * @ai.tags config
  * @ai.hint keep
@@ -11,6 +17,7 @@ import path from 'node:path';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { defaults } from './defaults.js';
 import { isRecord, deepMerge } from '@u2ai/shared/config-merge';
+import { parseJson5, stringifyJson } from '@u2ai/shared/formats';
 import { KiB } from './constants.js';
 
 const MAX_PLACEHOLDER_DEPTH = 8;
@@ -38,7 +45,7 @@ export async function readConfigFile(file, { optional = false, maxBytes = 256 * 
     }
     let parsed;
     try {
-        parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
+        parsed = parseJson5(raw.replace(/^\uFEFF/, ''));
     } catch (error) {
         throw new Error(`Конфигурация ${file}: некорректный JSON (${error.message}).`);
     }
@@ -57,7 +64,7 @@ export async function readConfigFile(file, { optional = false, maxBytes = 256 * 
  */
 export async function writeConfigFile(file, data) {
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+    await writeFile(file, `${stringifyJson(data, { space: 2 })}\n`, 'utf8');
 }
 
 /**
